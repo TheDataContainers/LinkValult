@@ -15,6 +15,7 @@ npm install
 npm run dev              # Web landing page & studio on http://localhost:3000
 npm run build:extension  # Generates unpacked Chrome extension in extension-dist/
 npm run lint             # TypeScript check (tsc --noEmit)
+npm run check            # Smoke test: build + syntax-check + headless load (run before every PR)
 npm run build            # Production Vite build
 ```
 

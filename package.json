@@ -11,8 +11,9 @@
     "build:extension": "tsx scripts/export-extension.ts",
     "build:cws-assets": "tsx scripts/export-cws-assets.ts",
     "preview": "vite preview",
-    "clean": "rm -rf dist server.js extension-dist cws-assets",
-    "lint": "tsc --noEmit"
+    "clean": "rm -rf dist server.js extension-dist cws-assets smoke-output",
+    "lint": "tsc --noEmit",
+    "check": "tsc --noEmit && node scripts/smoke-test.mjs"
   },
   "dependencies": {
     "@fontsource/bricolage-grotesque": "^5.3.0",

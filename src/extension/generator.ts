@@ -1,6 +1,7 @@
 import { strToU8, zipSync } from 'fflate';
 import { EXTENSION_FONT_ASSETS, FFLATE_UMD_SOURCE } from './bundledAssets';
 import { ExtensionConfig, ExtensionFile } from './types';
+import packageJson from '../../package.json';
 
 function sharedExtensionUtilsJs(): string {
   return `
@@ -218,9 +219,9 @@ export function generateManifestJson(): string {
   const manifest = {
     manifest_version: 3,
     name: 'LinkVault — Saved Posts Exporter',
-    version: '2.0.0',
+    version: packageJson.version,
     description:
-      'Local-first Manifest V3 vault to extract, classify, deduplicate, and export LinkedIn Saved Posts with zero external servers.',
+      'Local-first vault to export and deduplicate your own LinkedIn Saved Posts. No servers. Not affiliated with LinkedIn.',
     permissions: ['activeTab', 'scripting', 'storage', 'unlimitedStorage', 'downloads'],
     host_permissions: ['https://www.linkedin.com/my-items/*'],
     icons: {
@@ -312,6 +313,15 @@ function getStorage(keys) {
 function setStorage(payload) {
   return new Promise(function (resolve) {
     chrome.storage.local.set(payload, function () {
+      var err = chrome.runtime.lastError;
+      if (err) {
+        console.warn('LinkVault: local save failed', err.message);
+        chrome.action.setBadgeText({ text: '!' });
+        chrome.action.setBadgeBackgroundColor({ color: '#DC2626' });
+        chrome.storage.local.set({ linkvault_last_write_error: { message: String(err.message || 'Write failed'), at: Date.now() } });
+        resolve(false);
+        return;
+      }
       resolve(true);
     });
   });
@@ -590,6 +600,7 @@ chrome.runtime.onMessage.addListener(function (message, _sender, sendResponse) {
         linkvault_known_ids: [],
         linkvault_settings: message.resetSettings ? DEFAULT_SETTINGS : undefined
       });
+      await new Promise(function (resolve) { chrome.storage.local.remove('linkvault_last_write_error', resolve); });
       sendResponse({ ok: true });
     });
     return true;
@@ -2469,6 +2480,11 @@ export function generateDashboardHtml(): string {
         <main class="content">
           <!-- TAB 1: SAVED VAULT -->
           <section id="tab-workbench" class="tab-panel">
+            <div id="writeErrorBanner" class="write-error-banner hidden" role="alert">
+              <strong>Some posts weren't saved.</strong>
+              <span id="writeErrorText">Chrome refused the last local save. Export what you have now, then try scanning again.</span>
+              <button id="dismissWriteErrorBtn" type="button" class="btn btn-secondary">Dismiss</button>
+            </div>
             <!-- Quality Scorecard Strip -->
             <div class="scorecard-grid">
               <div class="card score-tile">
@@ -3676,6 +3692,24 @@ tbody tr.active {
   font-variant-numeric: tabular-nums;
 }
 
+.write-error-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border: 1px solid rgba(220, 38, 38, 0.45);
+  border-radius: 12px;
+  background: rgba(220, 38, 38, 0.1);
+  color: #fecaca;
+  font-size: 13px;
+}
+
+.write-error-banner span {
+  flex: 1 1 240px;
+}
+
 .hidden {
   display: none !important;
 }
@@ -3733,7 +3767,7 @@ var POSTGRES_SQL_TEXT = [
   "  media_type      TEXT NOT NULL CHECK (media_type IN ('Text', 'Image', 'Video', 'Document', 'Article')),",
   '  topics          TEXT,',
   '  intent          TEXT,',
-  '  reading_status  TEXT DEFAULT \'unread\',',
+  "  reading_status  TEXT DEFAULT 'unread',",
   '  notes           TEXT,',
   '  extracted_at    TIMESTAMPTZ NOT NULL,',
   '  synced_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()',
@@ -3834,6 +3868,8 @@ var els = {
   auditKnownCount: document.getElementById('auditKnownCount'),
   auditBytesUsed: document.getElementById('auditBytesUsed'),
   privacyActionNote: document.getElementById('privacyActionNote'),
+  writeErrorBanner: document.getElementById('writeErrorBanner'),
+  dismissWriteErrorBtn: document.getElementById('dismissWriteErrorBtn'),
   refreshAuditBtn: document.getElementById('refreshAuditBtn'),
   toggleRawStorageBtn: document.getElementById('toggleRawStorageBtn'),
   backupAllJsonBtn: document.getElementById('backupAllJsonBtn'),
@@ -4569,8 +4605,28 @@ if (els.wipeAllDataBtn) {
   });
 }
 
+function renderWriteError(errorRecord) {
+  if (!els.writeErrorBanner) return;
+  els.writeErrorBanner.classList.toggle('hidden', !errorRecord);
+}
+
+if (els.dismissWriteErrorBtn) {
+  els.dismissWriteErrorBtn.addEventListener('click', function () {
+    chrome.storage.local.remove('linkvault_last_write_error');
+    chrome.action.setBadgeText({ text: '' });
+    renderWriteError(null);
+  });
+}
+
+chrome.storage.local.get(['linkvault_last_write_error'], function (res) {
+  renderWriteError(res && res.linkvault_last_write_error);
+});
+
 chrome.storage.onChanged.addListener(function (changes, area) {
   if (area !== 'local') return;
+  if (changes.linkvault_last_write_error) {
+    renderWriteError(changes.linkvault_last_write_error.newValue);
+  }
   if (changes.linkvault_workbench_posts) {
     allPosts = (Array.isArray(changes.linkvault_workbench_posts.newValue) ? changes.linkvault_workbench_posts.newValue : []).map(enrichPostIntelligence);
     selectedKeys = new Set(allPosts.map(getCanonicalKey));
