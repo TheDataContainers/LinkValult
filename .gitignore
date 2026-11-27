@@ -1,0 +1,11 @@
+node_modules/
+build/
+dist/
+extension-dist/
+cws-assets/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+public/assets/aistudio/
