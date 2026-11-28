@@ -42,7 +42,7 @@ const TAB_TITLES: Record<WorkspaceTab, { section: string; subtitle: string }> = 
   guide: {
     section: 'Install & Trust',
     subtitle:
-      'Load the unpacked extension in Chrome Developer Mode and audit permission scopes and unlimitedStorage behavior.',
+      'Load the unpacked extension in Chrome Developer Mode and audit permission scopes and local storage behavior.',
   },
 };
 

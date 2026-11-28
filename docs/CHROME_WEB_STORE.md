@@ -7,7 +7,7 @@ This document contains ready-to-use metadata, Single Purpose and permission just
 - **Extension Name (Manifest `name`)**: `LinkVault — Saved Posts Exporter`
 - **Short Summary (≤ 132 chars)**: `Local-first tool to export and deduplicate your saved LinkedIn posts to CSV, JSON, or Markdown. Not affiliated with LinkedIn.`
 - **Category**: Productivity
-- **Privacy Policy URL**: `https://github.com/TheDataContainers/LinkValult/blob/main/PRIVACY.md` (the repository must be public for reviewers to open it).
+- **Privacy Policy URL**: `https://raw.githubusercontent.com/TheDataContainers/LinkValult/main/PRIVACY.md` (the repository must be public for reviewers to open it).
 
 ## 2. Single Purpose Description (Privacy Practices Tab)
 
@@ -20,7 +20,6 @@ Copy these explanations into the Chrome Web Store **Privacy Practices** justific
 - **`activeTab`**: Required to inspect the current tab URL when the user opens the extension popup so LinkVault can confirm the user is on `linkedin.com/my-items/saved-posts/` and communicate with that active tab only on user interaction.
 - **`scripting`**: Required to inject `content.js` on demand if the user opens the popup or clicks **Scan LinkedIn Tab** on an already-open LinkedIn Saved Posts tab before the content script was attached.
 - **`storage`**: Required to store user export settings, canonical URL/URN incremental-sync checkpoints, and extracted saved posts locally in `chrome.storage.local` so scans persist even if the popup closes. Users can inspect byte usage or wipe all local storage inside the built-in **Privacy & Data Safety** tab.
-- **`unlimitedStorage`**: Required because LinkVault is a long-term personal archive. Saved posts with notes and sync checkpoints can exceed Chrome's default 10 MB `chrome.storage.local` quota (roughly 4,000 posts), and without this permission later scans would fail to save. All data still stays on the user's device and can be wiped from the **Privacy & Data Safety** tab.
 - **`downloads`**: Required to save user-exported `.csv`, `.json`, `.md`, and `.zip` (Obsidian Vault) files directly to the user's Downloads folder via `chrome.downloads.download`.
 - **Host Permission (`https://www.linkedin.com/my-items/*`)**: Strictly scoped to LinkedIn's saved-items pages (`/my-items/*`)—not site-wide—so LinkVault can extract visible saved post cards locally inside the user's authenticated browser tab without touching any other LinkedIn pages or external websites.
 

@@ -222,7 +222,7 @@ export function generateManifestJson(): string {
     version: packageJson.version,
     description:
       'Local-first vault to export and deduplicate your own LinkedIn Saved Posts. No servers. Not affiliated with LinkedIn.',
-    permissions: ['activeTab', 'scripting', 'storage', 'unlimitedStorage', 'downloads'],
+    permissions: ['activeTab', 'scripting', 'storage', 'downloads'],
     host_permissions: ['https://www.linkedin.com/my-items/*'],
     icons: {
       '16': 'icons/icon16.png',
@@ -2780,6 +2780,10 @@ export function generateDashboardHtml(): string {
                     <span class="audit-value tabular">0</span>
                   </div>
                 </div>
+
+                <div id="storageWarning" class="storage-warning hidden" role="status">
+                  <strong>Storage notice:</strong> Local storage is above 8 MB. Consider exporting and clearing older posts.
+                </div>
               </div>
 
               <div class="card settings-card">
@@ -3630,6 +3634,16 @@ tbody tr.active {
   color: #10b981;
 }
 
+.storage-warning {
+  padding: 10px 12px;
+  background: rgba(245, 158, 11, 0.1);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  border-radius: 8px;
+  color: #fbbf24;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .audit-stat-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -3867,6 +3881,7 @@ var els = {
   auditPostCount: document.getElementById('auditPostCount'),
   auditKnownCount: document.getElementById('auditKnownCount'),
   auditBytesUsed: document.getElementById('auditBytesUsed'),
+  storageWarning: document.getElementById('storageWarning'),
   privacyActionNote: document.getElementById('privacyActionNote'),
   writeErrorBanner: document.getElementById('writeErrorBanner'),
   dismissWriteErrorBtn: document.getElementById('dismissWriteErrorBtn'),
@@ -4210,6 +4225,18 @@ els.detailCard.addEventListener('input', function (e) {
   }
 });
 
+function updateStorageFootprint(bytes) {
+  var safeBytes = Number(bytes) || 0;
+  if (els.auditBytesUsed) {
+    els.auditBytesUsed.textContent = safeBytes >= 1024 * 1024
+      ? (safeBytes / (1024 * 1024)).toFixed(1) + ' MB'
+      : (safeBytes / 1024).toFixed(1) + ' KB';
+  }
+  if (els.storageWarning) {
+    els.storageWarning.classList.toggle('hidden', safeBytes <= 8 * 1024 * 1024);
+  }
+}
+
 function refreshPrivacyAudit() {
   chrome.storage.local.get(null, function (allData) {
     var postsArr = Array.isArray(allData.linkvault_workbench_posts) ? allData.linkvault_workbench_posts : [];
@@ -4219,12 +4246,17 @@ function refreshPrivacyAudit() {
     if (els.rawStoragePre && !els.rawStoragePre.classList.contains('hidden')) {
       els.rawStoragePre.textContent = JSON.stringify(allData, null, 2);
     }
+    var serializedBytes = new Blob([JSON.stringify(allData)]).size;
     if (typeof chrome.storage.local.getBytesInUse === 'function') {
-      chrome.storage.local.getBytesInUse(null, function (bytes) {
-        if (els.auditBytesUsed) els.auditBytesUsed.textContent = (bytes / 1024).toFixed(1) + ' KB';
+      chrome.storage.local.getBytesInUse(null, updateStorageFootprint);
+    } else if (navigator.storage && typeof navigator.storage.estimate === 'function') {
+      navigator.storage.estimate().then(function (estimate) {
+        updateStorageFootprint(typeof estimate.usage === 'number' ? estimate.usage : serializedBytes);
+      }).catch(function () {
+        updateStorageFootprint(serializedBytes);
       });
-    } else if (els.auditBytesUsed) {
-      els.auditBytesUsed.textContent = (new Blob([JSON.stringify(allData)]).size / 1024).toFixed(1) + ' KB';
+    } else {
+      updateStorageFootprint(serializedBytes);
     }
   });
 }
@@ -4664,7 +4696,7 @@ export function getAllExtensionFiles(config: ExtensionConfig): ExtensionFile[] {
       path: 'manifest.json',
       name: 'manifest.json',
       language: 'json',
-      description: 'Manifest V3 declaration with unlimitedStorage, scoped LinkedIn permissions, and MV3 background worker.',
+      description: 'Manifest V3 declaration with scoped LinkedIn permissions, local storage, and an MV3 background worker.',
       content: generateManifestJson(),
     },
     {

@@ -41,7 +41,6 @@ Files you export (CSV, JSON, Markdown, ZIP) are saved to your Downloads folder a
 ## 4. Permissions and why they are needed
 
 - **`storage`:** keeps your posts, notes, settings, and sync checkpoints in `chrome.storage.local` on your device.
-- **`unlimitedStorage`:** lifts Chrome's default 10 MB local storage cap. A multi-year archive of saved posts with notes can exceed 10 MB (roughly 4,000 posts), and without this permission later saves would fail. Storage still stays on your device.
 - **`activeTab` and `scripting`:** after you click **Scan**, these confirm you are on your Saved Posts page and load the reading script into that tab if it is not already running.
 - **`downloads`:** saves the export files you request to your Downloads folder.
 - **Host access to `https://www.linkedin.com/my-items/*` only:** lets the reading script run on LinkedIn's saved-items pages and nowhere else.

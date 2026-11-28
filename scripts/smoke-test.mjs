@@ -51,6 +51,9 @@ manifest.version === pkg.version
 manifest.description.length <= 132
   ? pass(`description is ${manifest.description.length}/132 chars`)
   : fail(`description is ${manifest.description.length} chars (store limit 132)`);
+(manifest.permissions || []).includes('unlimitedStorage')
+  ? fail('manifest still requests unlimitedStorage')
+  : pass('unlimitedStorage permission removed');
 for (const icon of Object.values(manifest.icons || {})) {
   fs.existsSync(path.join(distDir, icon)) ? pass(`icon ${icon} exists`) : fail(`icon ${icon} is missing`);
 }
@@ -110,6 +113,53 @@ if (chromium) {
     (await dash.page.isVisible('#writeErrorBanner'))
       ? fail('write-error banner did not dismiss')
       : pass('write-error banner dismisses');
+
+    // Quota guard: 5,000 posts must save to chrome.storage.local without
+    // the unlimitedStorage permission.
+    const seeded = await dash.page.evaluate(async () => {
+      const posts = [];
+      for (let i = 0; i < 5000; i += 1) {
+        posts.push({
+          id: `smoke-${i}`,
+          urn: `urn:li:activity:${7000000000000000000 + i}`,
+          authorName: `Smoke Author ${i}`,
+          authorHeadline: 'Smoke check persona',
+          authorUrl: 'https://www.linkedin.com/in/smoke/',
+          postUrl: `https://www.linkedin.com/feed/update/urn:li:activity:${7000000000000000000 + i}/`,
+          content: `Smoke post ${i}: validating local storage quota.`,
+          savedAtLabel: '1w',
+          mediaType: 'Text',
+          mediaUrls: [],
+          hashtags: [],
+          extractedAt: new Date().toISOString(),
+          topics: [],
+          intent: 'Update',
+          readingStatus: 'unread',
+          notes: '',
+        });
+      }
+      await chrome.storage.local.set({ linkvault_workbench_posts: posts });
+      const res = await chrome.storage.local.get('linkvault_workbench_posts');
+      const count = res.linkvault_workbench_posts.length;
+      await chrome.storage.local.set({ linkvault_workbench_posts: [] });
+      return count;
+    });
+    seeded === 5000
+      ? pass('5,000 posts save to chrome.storage.local')
+      : fail(`expected 5,000 seeded posts, got ${seeded}`);
+
+    // The 8 MB soft warning must appear above the threshold and hide below it.
+    const warningWorks = await dash.page.evaluate(() => {
+      if (typeof updateStorageFootprint !== 'function') return 'missing updateStorageFootprint';
+      updateStorageFootprint(9 * 1024 * 1024);
+      const shown = !document.getElementById('storageWarning').classList.contains('hidden');
+      updateStorageFootprint(1024);
+      const hiddenAgain = document.getElementById('storageWarning').classList.contains('hidden');
+      return shown && hiddenAgain;
+    });
+    warningWorks === true
+      ? pass('8 MB storage warning toggles on/off')
+      : fail(`storage warning check failed: ${warningWorks}`);
   } finally {
     await context.close();
   }

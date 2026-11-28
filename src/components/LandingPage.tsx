@@ -57,7 +57,7 @@ const PERMISSION_AUDIT_ROWS = [
     boundary: 'Never executes automatically on page load or inside background tabs.',
   },
   {
-    scope: 'storage & unlimitedStorage',
+    scope: 'storage',
     purpose: 'Stores multi-year post archives, notes, and sync checkpoints in chrome.storage.local.',
     boundary: 'Serialized background write queue with zero remote servers; inspectable and wipeable.',
   },
@@ -374,7 +374,7 @@ ON CONFLICT (post_url) DO UPDATE SET
                         </div>
                         <div className="p-3 rounded-lg bg-white/[0.03] border border-white/[0.06]">
                           <div className="text-[11px] text-zinc-400">Storage API</div>
-                          <div className="text-sm font-mono font-semibold text-white mt-1">unlimited</div>
+                          <div className="text-sm font-mono font-semibold text-white mt-1">local</div>
                         </div>
                       </div>
                       <div className="p-3.5 rounded-lg bg-white/[0.02] border border-white/[0.06] text-xs text-zinc-400 leading-relaxed">
@@ -789,7 +789,7 @@ ON CONFLICT (post_url) DO UPDATE SET
                 <div className="p-4 rounded-xl bg-[#111216] border border-white/[0.08] flex items-start gap-3">
                   <HardDrive className="w-4 h-4 text-blue-400 mt-0.5 shrink-0" />
                   <div>
-                    <div className="text-sm font-semibold text-white">On-Device Sandbox with unlimitedStorage</div>
+                    <div className="text-sm font-semibold text-white">On-Device Local Storage Sandbox</div>
                     <p className="text-xs text-zinc-400 mt-0.5 leading-relaxed">
                       Posts, notes, and sync checkpoints reside solely in chrome.storage.local managed by a serialized
                       background.js queue.
