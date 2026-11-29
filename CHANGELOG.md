@@ -4,6 +4,10 @@ All notable changes to LinkVault are documented here. This project follows [Sema
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-11-29
+
+First public release. The `v2.1.0` tag was never published as a release; its changes ship here too.
+
 ### Fixed
 - Scanning no longer fails with "Cannot access contents of the page" when Chrome's Memory Saver has unloaded the Saved Posts tab. LinkVault reloads the tab and scans it.
 
@@ -19,10 +23,14 @@ All notable changes to LinkVault are documented here. This project follows [Sema
 - The extension package includes the project's MIT license.
 - CI also runs the production build and `npm audit`, and uploads the store assets.
 - Added `SECURITY.md`, `CODE_OF_CONDUCT.md`, `AGENTS.md`, a release checklist, a PR template, and bug and feature issue templates. Removed the stale `bun.lock`.
+- Pushing a `v*.*.*` tag runs a Release workflow. It rebuilds and tests the tagged commit, packages the store ZIP with its SHA-256, attests build provenance once the repository is public, and opens a draft release for the owner to publish. It never replaces an existing release.
+- Claude Code, Cursor and GitHub Copilot share project skills, review agents and a pre-tool-use guard that blocks edits to generated output and owner-only actions. `npm run check` tests the guard and keeps the three setups consistent.
+- Dependabot configuration for weekly npm and GitHub Actions updates.
 
 ### Docs
 - The privacy policy discloses local storage without encryption at rest and adds a Limited Use statement.
 - The store guide's data disclosures now follow Google's policy that data handled only on the device must still be declared.
+- Added product requirements, a roadmap, success metrics and a risk register under `docs/product/`, and architecture decision records under `docs/decisions/`.
 
 ## [2.1.0] - 2026-11-28
 

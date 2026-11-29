@@ -40,3 +40,14 @@ web (Chrome extension pages: popup + full-tab dashboard)
 ## Open decisions
 
 None material for the current visual redo; IA Scan-first popup and single Export menu are accepted.
+
+Launch decisions still open (Owner):
+
+- Host-access wording: Chrome widens the declared `my-items/*` host permission to all of `www.linkedin.com`, so public docs should not say access is limited to that path. See [ADR 0002](docs/decisions/0002-least-privilege-permissions.md).
+
+Resolved: the first public release is 2.2.0. The `v2.1.0` tag stays in place but is never published as a release.
+
+## Further reading
+
+- [Product docs](docs/product/README.md): requirements, roadmap, metrics, and risk register.
+- [Decision records](docs/decisions/README.md): accepted architecture and product decisions.

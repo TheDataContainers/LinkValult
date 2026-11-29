@@ -17,9 +17,13 @@ npm ci
 npm run dev              # Web landing page & studio on http://localhost:3000
 npm run build:extension  # Generates unpacked Chrome extension in extension-dist/
 npm run lint             # TypeScript check (tsc --noEmit)
-npm run check            # Smoke test: build + syntax-check + headless load (run before every PR)
+npm run check            # Agent guard tests + smoke test: build, syntax-check, headless load (run before every PR)
 npm run build            # Production Vite build
 ```
+
+## Working with coding agents
+
+Claude Code, Cursor and GitHub Copilot pick up the shared skills, review agents and guard hook described in [AGENTS.md](AGENTS.md#agent-tooling). Before opening a PR that touches the manifest, storage, exports or parsing, run the `privacy-reviewer` or `parser-parity-reviewer` agent and include its verdict.
 
 ## Reporting LinkedIn DOM Changes
 
