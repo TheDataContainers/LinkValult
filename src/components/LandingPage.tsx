@@ -52,7 +52,7 @@ const PERMISSION_AUDIT_ROWS = [
     boundary: 'Cannot read home feed, direct messages, profile settings, or external sites.',
   },
   {
-    scope: 'activeTab & scripting',
+    scope: 'scripting',
     purpose: 'Runs extraction only after an explicit click on Scan Saved Posts.',
     boundary: 'Never executes automatically on page load or inside background tabs.',
   },

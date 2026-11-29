@@ -2,13 +2,13 @@
 // generated script, validates the manifest, then loads the extension in
 // headless Chromium and fails on any console or page error.
 //
-// The browser step needs Playwright with a Chromium build. If Playwright is
-// not installed, that step is skipped with a notice (run `npx playwright
-// install chromium` once to enable it locally).
+// Install Chromium once with `npx playwright install chromium`.
+// Missing browser dependencies fail the check rather than silently skipping it.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createRequire } from 'node:module';
+import { chromium } from 'playwright';
+import { unzipSync, strFromU8 } from 'fflate';
 
 const root = process.cwd();
 const distDir = path.join(root, 'extension-dist');
@@ -58,13 +58,27 @@ for (const icon of Object.values(manifest.icons || {})) {
   fs.existsSync(path.join(distDir, icon)) ? pass(`icon ${icon} exists`) : fail(`icon ${icon} is missing`);
 }
 
-console.log('4. Load extension in headless Chromium');
-let chromium = null;
-try {
-  ({ chromium } = createRequire(import.meta.url)('playwright'));
-} catch {
-  console.warn('  skip Playwright not installed; browser checks skipped');
+manifest.permissions.includes('activeTab')
+  ? fail('redundant activeTab permission remains')
+  : pass('activeTab permission removed');
+manifest.content_security_policy?.extension_pages.includes("script-src 'self'")
+  ? pass('explicit extension CSP')
+  : fail('missing extension CSP');
+manifest.content_scripts[0].matches.length === 1
+  ? pass('no overlapping content-script matches')
+  : fail('overlapping content-script matches remain');
+
+console.log('4. Build and inspect upload ZIP');
+execFileSync(process.execPath, [path.join(root, 'node_modules/tsx/dist/cli.mjs'), 'scripts/export-cws-assets.ts'], { stdio: 'inherit' });
+const zip = unzipSync(fs.readFileSync(path.join(root, 'cws-assets/linkvault-cws-upload.zip')));
+for (const name of ['BRICOLAGE-GROTESQUE-OFL.txt', 'JETBRAINS-MONO-OFL.txt', 'PLUS-JAKARTA-SANS-OFL.txt', 'FFLATE-MIT.txt']) {
+  const entry = zip['licenses/' + name];
+  entry && /Permission is hereby granted|SIL OPEN FONT LICENSE/.test(strFromU8(entry))
+    ? pass('ZIP contains full license: ' + name)
+    : fail('ZIP missing license: ' + name);
 }
+
+console.log('5. Load extension in headless Chromium');
 
 if (chromium) {
   fs.mkdirSync(shotsDir, { recursive: true });
@@ -160,6 +174,35 @@ if (chromium) {
     warningWorks === true
       ? pass('8 MB storage warning toggles on/off')
       : fail(`storage warning check failed: ${warningWorks}`);
+    const malicious = {
+      id: 'xss-test', urn: 'urn:li:activity:7252198374619045888',
+      authorName: `<img src=x onerror=window.__xss=1> "'`,
+      content: `<img src=x onerror=window.__xss=1> "'`,
+      authorHeadline: '', authorUrl: '', postUrl: '',
+      savedAtLabel: '1w', mediaType: 'Text', mediaUrls: [], hashtags: [],
+      extractedAt: '2026-11-27T00:00:00Z', notes: '', readingStatus: 'unread',
+    };
+    await dash.page.evaluate(post => chrome.storage.local.set({ linkvault_workbench_posts: [post] }), malicious);
+    await dash.page.reload();
+    await dash.page.waitForSelector('#postsTbody tr');
+    await popup.page.evaluate(post => {
+      document.getElementById('exportPanel').classList.remove('hidden');
+      renderPopupPreviewList([post]);
+    }, malicious);
+    for (const [name, view, selector] of [
+      ['dashboard', dash, '#postsTbody'], ['popup', popup, '#previewList'],
+    ]) {
+      const safe = await view.page.evaluate(({ selector, text }) =>
+        !window.__xss && !document.querySelector('img[src="x"]') &&
+        document.querySelector(selector).textContent.includes(text) &&
+        escapeHtml("'") === '&#39;', { selector, text: malicious.authorName });
+      safe ? pass(name + ' renders hostile HTML and quotes as plain text') : fail(name + ' unsafe HTML render');
+      await view.page.screenshot({ path: path.join(shotsDir, name + '-xss.png'), fullPage: true });
+    }
+    await dash.page.evaluate(() => chrome.storage.local.set({ linkvault_workbench_posts: [] }));
+    for (const [name, view] of [['popup', popup], ['dashboard', dash]]) {
+      if (view.errors.length) fail(name + ' console/page errors: ' + view.errors.join(' | '));
+    }
   } finally {
     await context.close();
   }

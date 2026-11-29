@@ -1,6 +1,0 @@
-{
-  "name": "LinkVault — LinkedIn Saved Posts Chrome Extension",
-  "description": "A Manifest V3 Chrome extension and export workbench for extracting, organizing, and exporting saved LinkedIn posts to CSV, JSON, and Markdown.",
-  "requestFramePermissions": [],
-  "majorCapabilities": []
-}

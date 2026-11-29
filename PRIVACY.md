@@ -41,7 +41,7 @@ Files you export (CSV, JSON, Markdown, ZIP) are saved to your Downloads folder a
 ## 4. Permissions and why they are needed
 
 - **`storage`:** keeps your posts, notes, settings, and sync checkpoints in `chrome.storage.local` on your device.
-- **`activeTab` and `scripting`:** after you click **Scan**, these confirm you are on your Saved Posts page and load the reading script into that tab if it is not already running.
+- **`scripting`:** loads the reading script into your Saved Posts tab if it is not already running when you click **Scan**.
 - **`downloads`:** saves the export files you request to your Downloads folder.
 - **Host access to `https://www.linkedin.com/my-items/*` only:** lets the reading script run on LinkedIn's saved-items pages and nowhere else.
 
