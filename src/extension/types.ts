@@ -66,6 +66,7 @@ export interface UpsertSummary {
   upgradedUrlLess?: number;
   stoppedEarly: boolean;
   stoppedAtUrl?: string;
+  rejected?: number;
   diagnostics?: ExtractionDiagnostics;
 }
 

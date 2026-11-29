@@ -9,9 +9,13 @@ import {
   UpsertSummary,
 } from './types';
 
-function escapeCsvCell(value: string): string {
+// Spreadsheet apps skip leading whitespace/control characters before evaluating a formula.
+export const CSV_FORMULA_PREFIX = /^(?:[\t\r\n]|[\s\u0000-\u001f\u007f]*[=+\-@])/;
+const CSV_FORMULA_GUARD = /^'(?=[\t\r\n]|[\s\u0000-\u001f\u007f]*[=+\-@])/;
+
+export function escapeCsvCell(value: string): string {
   let normalized = String(value || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
-  if (/^[=+\-@\t\r]/.test(normalized)) {
+  if (CSV_FORMULA_PREFIX.test(normalized)) {
     normalized = `'${normalized}`;
   }
   if (/[",\n]/.test(normalized)) {
@@ -76,6 +80,22 @@ export function extractActivityNumericId(raw: string): string {
   return '';
 }
 
+/**
+ * Resolves an attachment link to an absolute http(s) URL while keeping its query and
+ * fragment, which often carry the actual document or file identity.
+ */
+export function normalizeAttachmentUrl(rawHref: string): string {
+  if (!rawHref) return '';
+  try {
+    const trimmed = String(rawHref).trim();
+    if (!trimmed || trimmed === '#') return '';
+    const url = new URL(trimmed, 'https://www.linkedin.com');
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.toString() : '';
+  } catch {
+    return '';
+  }
+}
+
 export function computeContentHash(authorName: string, content: string): string {
   const norm = `${(authorName || '').toLowerCase().trim()}::${(content || '')
     .toLowerCase()
@@ -128,6 +148,87 @@ export function getPostActivityId(
     extractActivityNumericId(post.postUrl || '') ||
     extractActivityNumericId(post.urn || '')
   );
+}
+
+/**
+ * True when two records carry established identities (activity ID or canonical URL)
+ * that prove they are different posts. Content-hash matching must never merge these.
+ */
+export function identitiesConflict(
+  a: Pick<SavedPost, 'urn' | 'postUrl'>,
+  b: Pick<SavedPost, 'urn' | 'postUrl'>,
+): boolean {
+  const actA = getPostActivityId(a);
+  const actB = getPostActivityId(b);
+  if (actA && actB) return actA !== actB;
+  const urlA = normalizeCanonicalUrl(a.postUrl || '');
+  const urlB = normalizeCanonicalUrl(b.postUrl || '');
+  return Boolean(urlA && urlB && urlA !== urlB);
+}
+
+const MEDIA_TYPES: MediaType[] = ['Text', 'Article', 'Document', 'Video', 'Image'];
+const POST_INTENTS: PostIntent[] = ['Playbook', 'Benchmark', 'Case Study', 'Tooling', 'Opinion', 'Update'];
+const READING_STATUSES: ReadingStatus[] = ['unread', 'reading', 'archived'];
+
+function toBoundedText(value: unknown, max: number): string {
+  if (typeof value === 'string') return value.slice(0, max);
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value).slice(0, max);
+  return '';
+}
+
+function toBoundedTextList(value: unknown, maxItems: number, maxLen: number): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((item) => toBoundedText(item, maxLen).trim())
+    .filter(Boolean)
+    .slice(0, maxItems);
+}
+
+function toIsoDate(value: unknown): string {
+  const text = toBoundedText(value, 64).trim();
+  const time = text ? Date.parse(text) : NaN;
+  return Number.isFinite(time) ? new Date(time).toISOString() : new Date().toISOString();
+}
+
+/**
+ * Validates an untrusted record (import file, storage) into a well-typed SavedPost.
+ * Returns null when the record has no usable content or identity.
+ */
+export function sanitizeSavedPost(raw: unknown): SavedPost | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const content = toBoundedText(r.content, 50000);
+  const postUrl = normalizeCanonicalUrl(toBoundedText(r.postUrl, 2048));
+  const urn = toBoundedText(r.urn, 300);
+  if (!content.trim() && !postUrl && !unwrapLinkedInUrn(urn)) return null;
+  const mediaType = toBoundedText(r.mediaType, 20) as MediaType;
+  const intent = toBoundedText(r.intent, 20) as PostIntent;
+  const readingStatus = toBoundedText(r.readingStatus, 20).toLowerCase() as ReadingStatus;
+  const topics = toBoundedTextList(r.topics, 10, 60);
+  const minutes = typeof r.readingMinutes === 'number' ? Math.round(r.readingMinutes) : 0;
+  const contentHash = toBoundedText(r.contentHash, 80);
+  return enrichPostIntelligence({
+    id: '',
+    urn,
+    contentHash: contentHash || undefined,
+    authorName: toBoundedText(r.authorName, 300).trim() || 'LinkedIn Member',
+    authorHeadline: toBoundedText(r.authorHeadline, 500),
+    authorUrl: normalizeCanonicalUrl(toBoundedText(r.authorUrl, 2048)),
+    postUrl,
+    content,
+    savedAtLabel: toBoundedText(r.savedAtLabel, 60) || 'Recently',
+    mediaType: MEDIA_TYPES.includes(mediaType) ? mediaType : 'Text',
+    mediaUrls: Array.from(
+      new Set(toBoundedTextList(r.mediaUrls, 50, 2048).map(normalizeAttachmentUrl).filter(Boolean)),
+    ),
+    hashtags: toBoundedTextList(r.hashtags, 50, 100),
+    extractedAt: toIsoDate(r.extractedAt),
+    topics: topics.length ? topics : undefined,
+    intent: POST_INTENTS.includes(intent) ? intent : undefined,
+    readingStatus: READING_STATUSES.includes(readingStatus) ? readingStatus : 'unread',
+    notes: toBoundedText(r.notes, 20000),
+    readingMinutes: minutes > 0 && minutes <= 1000 ? minutes : undefined,
+  });
 }
 
 export function getCanonicalKey(
@@ -604,25 +705,52 @@ export function formatPostAsObsidianMarkdown(postInput: SavedPost, config: Exten
   return lines.join('\n');
 }
 
+/** Returns a real calendar date as YYYY-MM-DD, or today's date for anything else. */
+export function canonicalDatePart(raw: unknown, now: Date = new Date()): string {
+  const text = typeof raw === 'string' ? raw.trim() : '';
+  const match = text.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|[T\s])/);
+  if (match) {
+    const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+    const iso = Number.isFinite(date.getTime()) ? date.toISOString().slice(0, 10) : '';
+    if (iso === `${match[1]}-${match[2]}-${match[3]}`) return iso;
+  }
+  return now.toISOString().slice(0, 10);
+}
+
+/** Rejects ZIP entry names that could escape the archive root when extracted. */
+export function assertSafeZipEntryName(entry: string): string {
+  const segments = entry.split('/');
+  if (
+    !entry ||
+    entry.startsWith('/') ||
+    /[\\:\u0000-\u001f\u007f]/.test(entry) ||
+    segments.some((segment) => !segment || segment === '.' || segment === '..')
+  ) {
+    throw new Error(`Unsafe ZIP entry name: ${JSON.stringify(entry)}`);
+  }
+  return entry;
+}
+
 export function createObsidianNoteFilename(post: SavedPost, index: number): string {
-  const datePart = (post.extractedAt || new Date().toISOString()).slice(0, 10);
-  const authorSlug = (post.authorName || 'linkedin-member')
+  const datePart = canonicalDatePart(post.extractedAt);
+  const authorSlug = String(post.authorName || 'linkedin-member')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 32);
-  const urnSuffixMatch = (post.urn || post.postUrl || '').match(/(\d{6,})/);
-  const suffix = urnSuffixMatch ? urnSuffixMatch[1].slice(-6) : String(index + 1).padStart(3, '0');
+  const activityId = getPostActivityId(post);
+  const hashHex = String(post.contentHash || '').replace(/^hash:/, '').replace(/[^0-9a-z]/gi, '').slice(0, 16);
+  const suffix = activityId || hashHex || String(index + 1).padStart(3, '0');
   return `${datePart}-${authorSlug || 'post'}-${suffix}.md`;
 }
 
-export async function downloadObsidianVaultZip(
+/** Builds every Obsidian vault entry; duplicate filenames get an explicit -2, -3 suffix. */
+export function buildObsidianVaultEntries(
   posts: SavedPost[],
   config: ExtensionConfig,
-): Promise<void> {
-  if (!posts.length) return;
-  const files: Record<string, Uint8Array> = {};
-
+): Record<string, string> {
+  const entries: Record<string, string> = {};
+  const used = new Set<string>();
   const indexLines = [
     '# LinkVault Obsidian Knowledge Base',
     '',
@@ -634,16 +762,30 @@ export async function downloadObsidianVaultZip(
 
   posts.forEach((raw, index) => {
     const post = enrichPostIntelligence(raw);
-    const filename = createObsidianNoteFilename(post, index);
-    files[`linkvault-obsidian-vault/posts/${filename}`] = strToU8(
-      formatPostAsObsidianMarkdown(post, config),
-    );
+    const base = createObsidianNoteFilename(post, index).replace(/\.md$/, '');
+    let filename = `${base}.md`;
+    for (let n = 2; used.has(filename.toLowerCase()); n += 1) filename = `${base}-${n}.md`;
+    used.add(filename.toLowerCase());
+    entries[assertSafeZipEntryName(`linkvault-obsidian-vault/posts/${filename}`)] =
+      formatPostAsObsidianMarkdown(post, config);
     indexLines.push(
       `- [[posts/${filename.replace(/\.md$/, '')}|${derivePostTitle(post)}]] — [[${post.authorName}]] (${post.mediaType})`,
     );
   });
 
-  files['linkvault-obsidian-vault/README.md'] = strToU8(indexLines.join('\n'));
+  entries[assertSafeZipEntryName('linkvault-obsidian-vault/README.md')] = indexLines.join('\n');
+  return entries;
+}
+
+export async function downloadObsidianVaultZip(
+  posts: SavedPost[],
+  config: ExtensionConfig,
+): Promise<void> {
+  if (!posts.length) return;
+  const files: Record<string, Uint8Array> = {};
+  Object.entries(buildObsidianVaultEntries(posts, config)).forEach(([name, body]) => {
+    files[name] = strToU8(body);
+  });
   const zipped = zipSync(files, { level: 6 });
   const blob = new Blob([zipped.slice().buffer], { type: 'application/zip' });
   const url = URL.createObjectURL(blob);
@@ -739,7 +881,7 @@ export function upsertPosts(
   const activityToKey = new Map<string, string>();
   const urlToKey = new Map<string, string>();
   const urnToKey = new Map<string, string>();
-  const hashToKey = new Map<string, string>();
+  const hashToKeys = new Map<string, string[]>();
 
   const registerIndices = (key: string, post: SavedPost) => {
     const actId = getPostActivityId(post);
@@ -748,11 +890,30 @@ export function upsertPosts(
     const unwrapped = unwrapLinkedInUrn(post.urn || '');
     if (unwrapped) urnToKey.set(unwrapped, key);
     const hash = post.contentHash || computeContentHash(post.authorName, post.content);
-    hashToKey.set(hash, key);
+    const keys = hashToKeys.get(hash) || [];
+    if (!keys.includes(key)) keys.push(key);
+    hashToKeys.set(hash, keys);
   };
 
-  existing.forEach((raw) => {
-    const post = enrichPostIntelligence(raw);
+  // A content hash only reconciles a record with one that lacks a conflicting identity.
+  const findHashMatch = (hash: string, post: SavedPost) =>
+    (hashToKeys.get(hash) || []).find((k) => {
+      const candidate = byKey.get(k);
+      return Boolean(candidate) && !identitiesConflict(candidate!, post);
+    });
+
+  let rejected = 0;
+  const sanitizedExisting = existing
+    .map((raw) => sanitizeSavedPost(raw))
+    .filter((post): post is SavedPost => Boolean(post));
+  const sanitizedIncoming: SavedPost[] = [];
+  incoming.forEach((raw) => {
+    const post = sanitizeSavedPost(raw);
+    if (post) sanitizedIncoming.push(post);
+    else rejected += 1;
+  });
+
+  sanitizedExisting.forEach((post) => {
     const key = getCanonicalKey(post);
     byKey.set(key, post);
     registerIndices(key, post);
@@ -766,9 +927,9 @@ export function upsertPosts(
   let stoppedAtUrl: string | undefined;
 
   const incomingSeen = new Set<string>();
+  const incomingByHash = new Map<string, SavedPost[]>();
 
-  for (const rawPost of incoming) {
-    const normalizedPost = enrichPostIntelligence(rawPost);
+  for (const normalizedPost of sanitizedIncoming) {
     const actId = getPostActivityId(normalizedPost);
     const key = getCanonicalKey(normalizedPost);
     const hash =
@@ -781,7 +942,7 @@ export function upsertPosts(
       (actId && incomingSeen.has(`act:${actId}`)) ||
       (normalizedPost.postUrl && incomingSeen.has(normalizedPost.postUrl)) ||
       (unwrapped && incomingSeen.has(unwrapped)) ||
-      incomingSeen.has(hash);
+      (incomingByHash.get(hash) || []).some((seen) => !identitiesConflict(seen, normalizedPost));
 
     if (batchDup) {
       skippedDuplicates += 1;
@@ -792,14 +953,14 @@ export function upsertPosts(
     if (actId) incomingSeen.add(`act:${actId}`);
     if (normalizedPost.postUrl) incomingSeen.add(normalizedPost.postUrl);
     if (unwrapped) incomingSeen.add(unwrapped);
-    incomingSeen.add(hash);
+    incomingByHash.set(hash, [...(incomingByHash.get(hash) || []), normalizedPost]);
 
     const existingKey =
       (byKey.has(key) ? key : undefined) ||
       (actId ? activityToKey.get(actId) : undefined) ||
       (normalizedPost.postUrl ? urlToKey.get(normalizedPost.postUrl) : undefined) ||
       (unwrapped ? urnToKey.get(unwrapped) : undefined) ||
-      hashToKey.get(hash);
+      findHashMatch(hash, normalizedPost);
 
     if (existingKey) {
       if (options.earlyExitOnKnown) {
@@ -853,8 +1014,26 @@ export function upsertPosts(
       upgradedUrlLess,
       stoppedEarly,
       stoppedAtUrl,
+      rejected,
     },
   };
+}
+
+/**
+ * Restores the persisted web-studio vault. A valid empty array is the user's choice and
+ * stays empty; the fallback is used only when nothing valid is stored.
+ */
+export function restorePersistedPosts(saved: string | null, fallback: SavedPost[]): SavedPost[] {
+  if (saved === null) return fallback;
+  try {
+    const parsed: unknown = JSON.parse(saved);
+    if (!Array.isArray(parsed)) return fallback;
+    if (parsed.length === 0) return [];
+    const { merged } = upsertPosts([], parsed as SavedPost[], { earlyExitOnKnown: false });
+    return merged.length ? merged : fallback;
+  } catch {
+    return fallback;
+  }
 }
 
 function parseCsvRows(text: string): string[][] {
@@ -936,7 +1115,7 @@ export function parseCsvToPosts(csvText: string): SavedPost[] {
 
   const posts: SavedPost[] = [];
   for (let r = 1; r < rows.length; r += 1) {
-    const cols = rows[r].map((c) => c.replace(/^'(?=[=+\-@\t\r])/, ''));
+    const cols = rows[r].map((c) => c.replace(CSV_FORMULA_GUARD, ''));
     if (!cols.length || cols.every((c) => !c.trim())) continue;
 
     const rawPostUrl = iPostUrl >= 0 ? cols[iPostUrl] || '' : '';
@@ -1640,18 +1819,23 @@ export function parseLinkedInSavedPostsHtmlWithDiagnostics(html: string): {
             '.video-js, .vjs-control-bar, .update-components-actor, .entity-result__content-actor',
           ),
       )
-      .map((a) => normalizeCanonicalUrl(a.getAttribute('href') || ''))
+      .map((a) => {
+        const href = a.getAttribute('href') || '';
+        return { full: normalizeAttachmentUrl(href), canonical: normalizeCanonicalUrl(href) };
+      })
       .filter(
-        (href) =>
-          href &&
-          href.startsWith('http') &&
-          !href.includes('linkedin.com/in/') &&
-          !href.includes('linkedin.com/company/') &&
-          !href.includes('/feed/update/') &&
-          !href.includes('/feed/hashtag/') &&
-          !href.includes('/my-items/') &&
-          href !== postUrl,
-      );
+        ({ full, canonical }) =>
+          full &&
+          canonical &&
+          canonical.startsWith('http') &&
+          !canonical.includes('linkedin.com/in/') &&
+          !canonical.includes('linkedin.com/company/') &&
+          !canonical.includes('/feed/update/') &&
+          !canonical.includes('/feed/hashtag/') &&
+          !canonical.includes('/my-items/') &&
+          canonical !== postUrl,
+      )
+      .map(({ full }) => full);
 
     const post = enrichPostIntelligence({
       id: '',

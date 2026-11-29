@@ -7,11 +7,7 @@ import { PostsWorkbench } from './components/PostsWorkbench';
 import { Sidebar, WorkspaceTab } from './components/Sidebar';
 import { SourceInspector } from './components/SourceInspector';
 import { SyncSchemaView } from './components/SyncSchemaView';
-import {
-  enrichPostIntelligence,
-  SAMPLE_SAVED_POSTS,
-  upsertPosts,
-} from './extension/exporters';
+import { restorePersistedPosts, SAMPLE_SAVED_POSTS, upsertPosts } from './extension/exporters';
 import { downloadExtensionZip } from './extension/generator';
 import { DEFAULT_EXTENSION_CONFIG, ExtensionConfig, SavedPost } from './extension/types';
 
@@ -73,19 +69,10 @@ export default function App() {
 
   const [workbenchPosts, setWorkbenchPosts] = useState<SavedPost[]>(() => {
     try {
-      const saved = localStorage.getItem(WORKBENCH_STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return upsertPosts([], parsed.map(enrichPostIntelligence), {
-            earlyExitOnKnown: false,
-          }).merged;
-        }
-      }
+      return restorePersistedPosts(localStorage.getItem(WORKBENCH_STORAGE_KEY), SAMPLE_SAVED_POSTS);
     } catch {
-      // Ignore storage read error
+      return SAMPLE_SAVED_POSTS;
     }
-    return SAMPLE_SAVED_POSTS;
   });
 
   useEffect(() => {

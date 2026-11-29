@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { zipSync } from 'fflate';
-import { EXTENSION_FONT_ASSETS } from '../src/extension/bundledAssets';
-import { getAllExtensionFiles } from '../src/extension/generator';
-import { DEFAULT_EXTENSION_CONFIG } from '../src/extension/types';
+import { captureStoreScreenshots } from './store-screenshots';
 
 const OUT_DIR = path.resolve(process.cwd(), 'cws-assets');
 const EXT_DIR = path.resolve(process.cwd(), 'extension-dist');
@@ -284,122 +284,13 @@ function renderMarquee1400x560(): Buffer {
   return c.toPng();
 }
 
-function renderScreenshotWorkbench1280x800(): Buffer {
-  const c = new Canvas24(1280, 800, [9, 9, 11]);
-  c.fillRect(0, 0, 256, 800, [17, 18, 22]);
-  c.fillRect(256, 0, 1, 800, [39, 39, 42]);
-  c.drawBookmarkLogo(24, 20, 30);
-  c.drawText(66, 26, 'LINKVAULT', 3, [250, 250, 250]);
-  const nav = ['SAVED VAULT', 'SETTINGS', 'SYNC SCHEMA', 'PRIVACY', 'INSTALL'];
-  nav.forEach((item, idx) => {
-    const y = 92 + idx * 48;
-    if (idx === 0) c.fillRoundedRect(14, y, 228, 38, 6, [24, 26, 32]);
-    c.drawText(28, y + 12, item, 2, idx === 0 ? [96, 165, 250] : [161, 161, 170]);
-  });
-
-  c.fillRect(257, 0, 1023, 72, [17, 18, 22]);
-  c.fillRect(257, 72, 1023, 1, [39, 39, 42]);
-  c.drawText(292, 24, 'SAVED VAULT', 4, [250, 250, 250]);
-  c.fillRoundedRect(1040, 18, 206, 36, 6, [37, 99, 235]);
-  c.drawText(1062, 30, 'SCAN LINKEDIN', 2, [255, 255, 255]);
-
-  c.fillRoundedRect(292, 100, 954, 118, 8, [17, 18, 22], [39, 39, 42]);
-  c.drawText(316, 120, 'DEDUPLICATED POSTS AND CANONICAL URLS', 3, [250, 250, 250]);
-  const formats = [
-    { label: 'CSV', primary: true },
-    { label: 'NOTION', primary: false },
-    { label: 'OBSIDIAN', primary: false },
-    { label: 'AI PACK', primary: false },
-  ];
-  formats.forEach((f, idx) => {
-    const bx = 770 + idx * 114;
-    c.fillRoundedRect(bx, 166, 104, 34, 6, f.primary ? [37, 99, 235] : [24, 26, 32], f.primary ? undefined : [63, 63, 70]);
-    c.drawText(bx + 14, 178, f.label, 2, [250, 250, 250]);
-  });
-
-  c.fillRoundedRect(292, 240, 560, 520, 8, [17, 18, 22], [39, 39, 42]);
-  c.fillRect(293, 241, 558, 42, [24, 26, 32]);
-  c.drawText(316, 256, 'AUTHOR', 2, [161, 161, 170]);
-  c.drawText(480, 256, 'POST URL', 2, [161, 161, 170]);
-  c.drawText(760, 256, 'TYPE', 2, [161, 161, 170]);
-  for (let r = 0; r < 6; r += 1) {
-    const ry = 294 + r * 74;
-    if (r === 0) c.fillRect(293, ry - 8, 558, 68, [24, 26, 32]);
-    c.fillRect(316, ry + 10, 130, 12, [250, 250, 250]);
-    c.fillRect(480, ry + 10, 240, 10, [96, 165, 250]);
-    c.fillRect(480, ry + 30, 180, 8, [113, 113, 122]);
-    c.fillRect(760, ry + 10, 56, 10, [37, 99, 235]);
-    c.fillRect(310, ry + 56, 524, 1, [39, 39, 42]);
-  }
-
-  c.fillRoundedRect(872, 240, 374, 520, 8, [17, 18, 22], [39, 39, 42]);
-  c.drawText(898, 266, 'POST INSPECTOR', 3, [250, 250, 250]);
-  c.fillRect(898, 300, 322, 1, [39, 39, 42]);
-  for (let l = 0; l < 8; l += 1) {
-    c.fillRect(898, 324 + l * 28, l === 7 ? 210 : 322, 11, [161, 161, 170]);
-  }
-  c.fillRoundedRect(898, 588, 322, 132, 6, [24, 26, 32], [39, 39, 42]);
-  c.drawText(914, 608, 'CANONICAL POST URL', 2, [250, 250, 250]);
-  c.drawText(914, 636, 'PRIMARY KEY DEDUP', 2, [96, 165, 250]);
-  c.drawText(914, 668, 'URN ACTIVITY SYNCED', 2, [74, 222, 128]);
-  return c.toPng();
-}
-
-function renderScreenshotPrivacy1280x800(): Buffer {
-  const c = new Canvas24(1280, 800, [9, 9, 11]);
-  c.fillRect(0, 0, 256, 800, [17, 18, 22]);
-  c.fillRect(256, 0, 1, 800, [39, 39, 42]);
-  c.drawBookmarkLogo(24, 20, 30);
-  c.drawText(66, 26, 'LINKVAULT', 3, [250, 250, 250]);
-  const nav = ['SAVED VAULT', 'SETTINGS', 'SYNC SCHEMA', 'PRIVACY', 'INSTALL'];
-  nav.forEach((item, idx) => {
-    const y = 92 + idx * 48;
-    if (idx === 3) c.fillRoundedRect(14, y, 228, 38, 6, [24, 26, 32]);
-    c.drawText(28, y + 12, item, 2, idx === 3 ? [96, 165, 250] : [161, 161, 170]);
-  });
-
-  c.fillRect(257, 0, 1023, 72, [17, 18, 22]);
-  c.fillRect(257, 72, 1023, 1, [39, 39, 42]);
-  c.drawText(292, 24, 'PRIVACY AND DATA SAFETY', 4, [250, 250, 250]);
-
-  c.fillRoundedRect(292, 104, 954, 196, 8, [17, 18, 22], [39, 39, 42]);
-  c.drawText(324, 130, 'VERIFIED LOCAL STORAGE AUDIT', 3, [250, 250, 250]);
-  c.drawText(920, 134, '0 REMOTE CALLS', 2, [74, 222, 128]);
-  c.fillRect(324, 180, 890, 1, [39, 39, 42]);
-
-  const metrics = [
-    { val: '248', label: 'STORED POSTS' },
-    { val: '248', label: 'CHECKPOINTS' },
-    { val: '412 KB', label: 'DISK USAGE' },
-    { val: '0', label: 'EXTERNAL APIS' },
-  ];
-  metrics.forEach((m, i) => {
-    const mx = 324 + i * 228;
-    c.drawText(mx, 206, m.label, 2, [161, 161, 170]);
-    c.drawText(mx, 236, m.val, 5, [250, 250, 250]);
-  });
-
-  c.fillRoundedRect(292, 324, 954, 430, 8, [17, 18, 22], [39, 39, 42]);
-  c.drawText(324, 352, 'SCOPED PERMISSIONS BOUNDARY', 3, [250, 250, 250]);
-  c.fillRect(293, 396, 952, 1, [39, 39, 42]);
-  const perms = ['MY-ITEMS/*', 'ACTIVETAB', 'UNLIMITED', 'DOWNLOADS'];
-  perms.forEach((p, i) => {
-    const py = 424 + i * 74;
-    c.drawText(324, py, p, 3, [96, 165, 250]);
-    c.fillRect(580, py + 4, 280, 10, [161, 161, 170]);
-    c.fillRect(900, py + 4, 300, 10, [113, 113, 122]);
-    c.fillRect(324, py + 42, 890, 1, [39, 39, 42]);
-  });
-  return c.toPng();
-}
-
 async function buildCwsUploadZip() {
   if (!fs.existsSync(EXT_DIR)) {
     throw new Error(`Expected ${EXT_DIR}. Run npm run build:extension first.`);
   }
   const files: Record<string, Uint8Array> = {};
   const walk = (dir: string, relBase = '') => {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
       const full = path.join(dir, entry.name);
       const rel = relBase ? `${relBase}/${entry.name}` : entry.name;
       if (entry.isDirectory()) {
@@ -410,31 +301,22 @@ async function buildCwsUploadZip() {
     }
   };
   walk(EXT_DIR);
-  const zipped = zipSync(files, { level: 6 });
-  fs.writeFileSync(path.join(OUT_DIR, 'linkvault-cws-upload.zip'), zipped);
+  const zipped = zipSync(files, { level: 6, mtime: new Date('2020-01-01T00:00:00Z') });
+  const name = 'linkvault-cws-upload.zip';
+  fs.writeFileSync(path.join(OUT_DIR, name), zipped);
+  fs.writeFileSync(path.join(OUT_DIR, name + '.sha256'), `${createHash('sha256').update(zipped).digest('hex')}  ${name}\n`);
 }
 
 async function main() {
   fs.mkdirSync(OUT_DIR, { recursive: true });
-  if (!fs.existsSync(path.join(EXT_DIR, 'manifest.json'))) {
-    fs.mkdirSync(path.join(EXT_DIR, 'icons'), { recursive: true });
-    for (const file of getAllExtensionFiles(DEFAULT_EXTENSION_CONFIG)) {
-      const destPath = path.join(EXT_DIR, file.path);
-      fs.mkdirSync(path.dirname(destPath), { recursive: true });
-      fs.writeFileSync(destPath, file.content, 'utf8');
-    }
-    for (const font of EXTENSION_FONT_ASSETS) {
-      const destPath = path.join(EXT_DIR, font.path);
-      fs.mkdirSync(path.dirname(destPath), { recursive: true });
-      fs.writeFileSync(destPath, Buffer.from(font.base64, 'base64'));
-    }
-  }
+  // Never package a stale extension-dist, even when called directly.
+  execFileSync(process.execPath, [path.resolve('node_modules/tsx/dist/cli.mjs'), 'scripts/export-extension.ts'], { stdio: 'inherit' });
 
   fs.writeFileSync(path.join(OUT_DIR, 'store-icon-128.png'), renderCwsStoreIcon128());
+  fs.copyFileSync(path.join(OUT_DIR, 'store-icon-128.png'), path.join(EXT_DIR, 'icons/icon128.png'));
   fs.writeFileSync(path.join(OUT_DIR, 'small-promo-440x280.png'), renderSmallPromo440x280());
   fs.writeFileSync(path.join(OUT_DIR, 'marquee-1400x560.png'), renderMarquee1400x560());
-  fs.writeFileSync(path.join(OUT_DIR, 'screenshot-1-workbench-1280x800.png'), renderScreenshotWorkbench1280x800());
-  fs.writeFileSync(path.join(OUT_DIR, 'screenshot-2-privacy-1280x800.png'), renderScreenshotPrivacy1280x800());
+  await captureStoreScreenshots(EXT_DIR, OUT_DIR);
   await buildCwsUploadZip();
 
   console.log(`Generated Chrome Web Store assets and upload archive in ${OUT_DIR}`);

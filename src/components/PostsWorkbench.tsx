@@ -19,6 +19,7 @@ import {
   parseCsvToPosts,
   parseLinkedInSavedPostsHtmlWithDiagnostics,
   safeHttpUrl,
+  sanitizeSavedPost,
   SAMPLE_SAVED_POSTS,
   upsertPosts,
 } from '../extension/exporters';
@@ -231,16 +232,20 @@ export const PostsWorkbench: React.FC<PostsWorkbenchProps> = ({
     if (lowerName.endsWith('.json')) {
       try {
         const parsedJson = JSON.parse(text);
-        const list: SavedPost[] = Array.isArray(parsedJson)
+        const list: unknown[] = Array.isArray(parsedJson)
           ? parsedJson
-          : Array.isArray(parsedJson.posts)
+          : parsedJson && Array.isArray(parsedJson.posts)
           ? parsedJson.posts
           : [];
         if (!list.length) {
           setImportError('JSON file did not contain a posts array.');
           return;
         }
-        applyIncomingPosts(list);
+        if (!list.some((item) => sanitizeSavedPost(item))) {
+          setImportError(`No valid posts found. ${list.length} invalid record(s) were rejected.`);
+          return;
+        }
+        applyIncomingPosts(list as SavedPost[]);
       } catch {
         setImportError('Unable to parse JSON file.');
       }
@@ -432,6 +437,12 @@ export const PostsWorkbench: React.FC<PostsWorkbenchProps> = ({
               )}
               <span aria-hidden="true">·</span>
               <span>Dupes Skipped: {upsertSummary.skippedDuplicates}</span>
+              {Boolean(upsertSummary.rejected) && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="text-amber-400">Rejected Invalid: {upsertSummary.rejected}</span>
+                </>
+              )}
               {upsertSummary.diagnostics && (
                 <>
                   <span aria-hidden="true">·</span>

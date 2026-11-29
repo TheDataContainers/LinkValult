@@ -108,6 +108,115 @@ function sharedExtensionUtilsJs(): string {
     return (post && post.contentHash) || computeContentHash(post && post.authorName, post && post.content);
   }
 
+  // Established activity IDs or canonical URLs prove two records are different posts.
+  function identitiesConflict(a, b) {
+    var actA = getPostActivityId(a);
+    var actB = getPostActivityId(b);
+    if (actA && actB) return actA !== actB;
+    var urlA = normalizeCanonicalUrl((a && a.postUrl) || '');
+    var urlB = normalizeCanonicalUrl((b && b.postUrl) || '');
+    return Boolean(urlA && urlB && urlA !== urlB);
+  }
+
+  // Attachment links keep their query and fragment; only post/profile URLs are canonicalized.
+  function normalizeAttachmentUrl(rawHref) {
+    if (!rawHref) return '';
+    try {
+      var trimmed = String(rawHref).trim();
+      if (!trimmed || trimmed === '#') return '';
+      var url = new URL(trimmed, 'https://www.linkedin.com');
+      return url.protocol === 'https:' || url.protocol === 'http:' ? url.toString() : '';
+    } catch (_err) {
+      return '';
+    }
+  }
+
+  // Returns a real calendar date as YYYY-MM-DD, or today's date for anything else.
+  function canonicalDatePart(raw) {
+    var text = typeof raw === 'string' ? raw.trim() : '';
+    var match = text.match(/^(\\d{4})-(\\d{2})-(\\d{2})(?:$|[T\\s])/);
+    if (match) {
+      var date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+      var iso = isFinite(date.getTime()) ? date.toISOString().slice(0, 10) : '';
+      if (iso === match[1] + '-' + match[2] + '-' + match[3]) return iso;
+    }
+    return new Date().toISOString().slice(0, 10);
+  }
+
+  // Rejects ZIP entry names that could escape the archive root when extracted.
+  function assertSafeZipEntryName(entry) {
+    var segments = String(entry).split('/');
+    if (
+      !entry ||
+      String(entry).charAt(0) === '/' ||
+      /[\\\\:\\u0000-\\u001f\\u007f]/.test(entry) ||
+      segments.some(function (segment) { return !segment || segment === '.' || segment === '..'; })
+    ) {
+      throw new Error('Unsafe ZIP entry name: ' + JSON.stringify(entry));
+    }
+    return entry;
+  }
+
+  var LV_MEDIA_TYPES = ['Text', 'Article', 'Document', 'Video', 'Image'];
+  var LV_POST_INTENTS = ['Playbook', 'Benchmark', 'Case Study', 'Tooling', 'Opinion', 'Update'];
+  var LV_READING_STATUSES = ['unread', 'reading', 'archived'];
+
+  function toBoundedText(value, max) {
+    if (typeof value === 'string') return value.slice(0, max);
+    if (typeof value === 'number' && isFinite(value)) return String(value).slice(0, max);
+    return '';
+  }
+
+  function toBoundedTextList(value, maxItems, maxLen) {
+    if (!Array.isArray(value)) return [];
+    return value.map(function (item) { return toBoundedText(item, maxLen).trim(); }).filter(Boolean).slice(0, maxItems);
+  }
+
+  // Mirrors sanitizeSavedPost in the web studio: every import and storage read passes through here.
+  function sanitizeStoredPost(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    var content = toBoundedText(raw.content, 50000);
+    var postUrl = normalizeCanonicalUrl(toBoundedText(raw.postUrl, 2048));
+    var urn = toBoundedText(raw.urn, 300);
+    if (!content.trim() && !postUrl && !unwrapLinkedInUrn(urn)) return null;
+    var mediaType = toBoundedText(raw.mediaType, 20);
+    var intent = toBoundedText(raw.intent, 20);
+    var status = toBoundedText(raw.readingStatus, 20).toLowerCase();
+    var topics = toBoundedTextList(raw.topics, 10, 60);
+    var minutes = typeof raw.readingMinutes === 'number' ? Math.round(raw.readingMinutes) : 0;
+    var extractedText = toBoundedText(raw.extractedAt, 64).trim();
+    var extractedTime = extractedText ? Date.parse(extractedText) : NaN;
+    var mediaUrls = [];
+    toBoundedTextList(raw.mediaUrls, 50, 2048).forEach(function (u) {
+      var safe = normalizeAttachmentUrl(u);
+      if (safe && mediaUrls.indexOf(safe) === -1) mediaUrls.push(safe);
+    });
+    return enrichPostIntelligence({
+      id: '',
+      urn: urn,
+      contentHash: toBoundedText(raw.contentHash, 80) || undefined,
+      authorName: toBoundedText(raw.authorName, 300).trim() || 'LinkedIn Member',
+      authorHeadline: toBoundedText(raw.authorHeadline, 500),
+      authorUrl: normalizeCanonicalUrl(toBoundedText(raw.authorUrl, 2048)),
+      postUrl: postUrl,
+      content: content,
+      savedAtLabel: toBoundedText(raw.savedAtLabel, 60) || 'Recently',
+      mediaType: LV_MEDIA_TYPES.indexOf(mediaType) !== -1 ? mediaType : 'Text',
+      mediaUrls: mediaUrls,
+      hashtags: toBoundedTextList(raw.hashtags, 50, 100),
+      extractedAt: isFinite(extractedTime) ? new Date(extractedTime).toISOString() : new Date().toISOString(),
+      topics: topics.length ? topics : undefined,
+      intent: LV_POST_INTENTS.indexOf(intent) !== -1 ? intent : undefined,
+      readingStatus: LV_READING_STATUSES.indexOf(status) !== -1 ? status : 'unread',
+      notes: toBoundedText(raw.notes, 20000),
+      readingMinutes: minutes > 0 && minutes <= 1000 ? minutes : undefined
+    });
+  }
+
+  function sanitizePostList(list) {
+    return (Array.isArray(list) ? list : []).map(sanitizeStoredPost).filter(Boolean);
+  }
+
   var TOPIC_RULES = [
     { topic: 'AI & LLMs', pattern: /\\b(?:ai|llm|llms|genai|rag|agentic|agents?|gpt|claude|gemini|openai|anthropic|embeddings?|vector\\s*db|fine-?tuning|prompt(?:ing|s)?|inference|transformers?|evals?|information\\s+retrieval|bm25|reranking)\\b/i },
     { topic: 'Engineering', pattern: /\\b(?:engineering|distributed|backend|frontend|typescript|javascript|python|postgres(?:ql)?|database|sql|latency|p99|cache|redis|kafka|kubernetes|docker|api|architecture|chrome\\s+extension|manifest\\s+v3|browser|security|reliability|outbox)\\b/i },
@@ -326,9 +435,12 @@ chrome.runtime.onInstalled.addListener(function (details) {
 
 // Single-writer batched promise queue: guarantees scan writes and Dashboard edits never race
 var writeChain = Promise.resolve();
-var pendingBatchPosts = [];
+var pendingBatches = [];
 var flushTimer = null;
-var flushResolvers = [];
+// Clear/Wipe rotate this token; scan writes tagged with an older token are rejected.
+var WRITE_EPOCH_KEY = 'linkvault_write_epoch';
+var VAULT_CLEARED_MESSAGE = 'The vault was cleared during the scan.';
+var SAVE_FAILED_MESSAGE = 'Posts could not be saved to local storage. Free up space or export and clear old posts, then retry.';
 
 function getStorage(keys) {
   return new Promise(function (resolve) {
@@ -339,29 +451,65 @@ function getStorage(keys) {
 }
 
 function setStorage(payload) {
-  return new Promise(function (resolve) {
-    chrome.storage.local.set(payload, function () {
-      var err = chrome.runtime.lastError;
-      if (err) {
-        console.warn('LinkVault: local save failed', err.message);
-        chrome.action.setBadgeText({ text: '!' });
-        chrome.action.setBadgeBackgroundColor({ color: '#DC2626' });
-        chrome.storage.local.set({ linkvault_last_write_error: { message: String(err.message || 'Write failed'), at: Date.now() } });
-        resolve(false);
-        return;
-      }
-      resolve(true);
+  return Promise.resolve()
+    .then(function () { return chrome.storage.local.set(payload); })
+    .then(function () { return true; }, function (err) {
+      var message = String((err && err.message) || err || 'Write failed');
+      console.warn('LinkVault: local save failed', message);
+      chrome.action.setBadgeText({ text: '!' });
+      chrome.action.setBadgeBackgroundColor({ color: '#DC2626' });
+      Promise.resolve()
+        .then(function () { return chrome.storage.local.set({ linkvault_last_write_error: { message: message, at: Date.now() } }); })
+        .catch(function () {});
+      return false;
     });
+}
+
+function readWriteEpoch() {
+  return getStorage([WRITE_EPOCH_KEY]).then(function (res) { return String(res[WRITE_EPOCH_KEY] || '0'); });
+}
+
+function nextWriteEpoch() {
+  return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+}
+
+function discardPendingBatches() {
+  if (flushTimer) {
+    clearTimeout(flushTimer);
+    flushTimer = null;
+  }
+  pendingBatches.splice(0, pendingBatches.length).forEach(function (batch) {
+    batch.resolve({ ok: false, stale: true, error: VAULT_CLEARED_MESSAGE });
   });
 }
 
+function stopActiveScans() {
+  Promise.resolve()
+    .then(function () { return chrome.tabs.query({ url: 'https://www.linkedin.com/my-items/*' }); })
+    .then(function (tabs) {
+      (tabs || []).forEach(function (tab) {
+        if (!tab.id) return;
+        Promise.resolve()
+          .then(function () { return chrome.tabs.sendMessage(tab.id, { type: 'STOP_SCAN', reason: 'vault-cleared' }); })
+          .catch(function () {});
+      });
+    })
+    .catch(function () {});
+}
+
+// Called synchronously on receipt so batches queued before the Clear are dropped, not replayed.
+function resetVaultWrites() {
+  discardPendingBatches();
+  stopActiveScans();
+}
+
 function mergePosts4Layer(existingList, incomingList, replaceAll) {
-  var base = replaceAll ? [] : (Array.isArray(existingList) ? existingList : []);
+  var base = replaceAll ? [] : sanitizePostList(existingList);
   var byKey = new Map();
   var actToKey = new Map();
   var urlToKey = new Map();
   var urnToKey = new Map();
-  var hashToKey = new Map();
+  var hashToKeys = new Map();
 
   function register(k, post) {
     var actId = getPostActivityId(post);
@@ -370,18 +518,31 @@ function mergePosts4Layer(existingList, incomingList, replaceAll) {
     var unwrapped = unwrapLinkedInUrn(post.urn || '');
     if (unwrapped) urnToKey.set(unwrapped, k);
     var hash = post.contentHash || computeContentHash(post.authorName, post.content);
-    hashToKey.set(hash, k);
+    var keys = hashToKeys.get(hash) || [];
+    if (keys.indexOf(k) === -1) keys.push(k);
+    hashToKeys.set(hash, keys);
   }
 
-  base.forEach(function (raw) {
-    var p = enrichPostIntelligence(raw);
+  // A content hash only reconciles a record with one that lacks a conflicting identity.
+  function findHashMatch(hash, post) {
+    var keys = hashToKeys.get(hash) || [];
+    for (var i = 0; i < keys.length; i += 1) {
+      var candidate = byKey.get(keys[i]);
+      if (candidate && !identitiesConflict(candidate, post)) return keys[i];
+    }
+    return null;
+  }
+
+  base.forEach(function (p) {
     var k = getCanonicalKey(p);
     byKey.set(k, p);
     register(k, p);
   });
 
-  (incomingList || []).forEach(function (rawIn) {
-    var p = enrichPostIntelligence(rawIn);
+  var rawIncoming = Array.isArray(incomingList) ? incomingList : [];
+  var sanitizedIncoming = sanitizePostList(rawIncoming);
+  var rejectedCount = rawIncoming.length - sanitizedIncoming.length;
+  sanitizedIncoming.forEach(function (p) {
     var k = getCanonicalKey(p);
     var actId = getPostActivityId(p);
     var unwrapped = unwrapLinkedInUrn(p.urn || '');
@@ -392,7 +553,7 @@ function mergePosts4Layer(existingList, incomingList, replaceAll) {
       (actId ? actToKey.get(actId) : null) ||
       (p.postUrl ? urlToKey.get(p.postUrl) : null) ||
       (unwrapped ? urnToKey.get(unwrapped) : null) ||
-      hashToKey.get(hash);
+      findHashMatch(hash, p);
 
     if (matchKey) {
       var prev = byKey.get(matchKey);
@@ -417,12 +578,15 @@ function mergePosts4Layer(existingList, incomingList, replaceAll) {
     }
   });
 
-  return Array.from(byKey.values());
+  return { posts: Array.from(byKey.values()), rejected: rejectedCount };
 }
 
 function enqueueWrite(taskFn) {
-  var next = writeChain.then(taskFn, taskFn);
-  writeChain = next.catch(function () {});
+  var next = writeChain.then(taskFn, taskFn).catch(function (err) {
+    console.warn('LinkVault: write task failed', err);
+    return { ok: false, error: String((err && err.message) || err || 'Write failed') };
+  });
+  writeChain = next.then(function () {}, function () {});
   return next;
 }
 
@@ -435,17 +599,34 @@ function scheduleBatchFlush(immediate) {
 
   var run = function () {
     flushTimer = null;
-    var batch = pendingBatchPosts.splice(0, pendingBatchPosts.length);
-    var resolvers = flushResolvers.splice(0, flushResolvers.length);
-    if (!batch.length) {
-      resolvers.forEach(function (r) { r({ ok: true, count: 0 }); });
-      return;
-    }
+    var batches = pendingBatches.splice(0, pendingBatches.length);
+    if (!batches.length) return;
     enqueueWrite(async function () {
-      var res = await getStorage(['linkvault_workbench_posts']);
-      var merged = mergePosts4Layer(res.linkvault_workbench_posts, batch, false);
-      await setStorage({ linkvault_workbench_posts: merged });
-      resolvers.forEach(function (r) { r({ ok: true, count: merged.length }); });
+      try {
+        var currentEpoch = await readWriteEpoch();
+        var res = await getStorage(['linkvault_workbench_posts']);
+        var working = res.linkvault_workbench_posts;
+        for (var i = 0; i < batches.length; i += 1) {
+          var batch = batches[i];
+          if (batch.epoch && batch.epoch !== currentEpoch) {
+            batch.resolve({ ok: false, stale: true, error: VAULT_CLEARED_MESSAGE });
+            continue;
+          }
+          var merged = mergePosts4Layer(working, batch.posts, false);
+          working = merged.posts;
+          var ok = await setStorage({ linkvault_workbench_posts: working });
+          if (ok) {
+            batch.resolve({ ok: true, count: working.length, rejected: merged.rejected });
+          } else {
+            batch.resolve({ ok: false, error: SAVE_FAILED_MESSAGE });
+          }
+        }
+      } catch (err) {
+        var message = String((err && err.message) || err || 'Write failed');
+        batches.forEach(function (batch) {
+          batch.resolve({ ok: false, error: message });
+        });
+      }
     });
   };
 
@@ -453,13 +634,20 @@ function scheduleBatchFlush(immediate) {
   else flushTimer = setTimeout(run, 180);
 }
 
-function enqueueBatchPosts(posts, immediate) {
-  if (!Array.isArray(posts) || !posts.length) return Promise.resolve({ ok: true });
-  for (var i = 0; i < posts.length; i += 1) {
-    pendingBatchPosts.push(posts[i]);
-  }
+function enqueueBatchPosts(posts, immediate, epoch) {
+  if (!Array.isArray(posts) || !posts.length) return Promise.resolve({ ok: true, count: 0, rejected: 0 });
   return new Promise(function (resolve) {
-    flushResolvers.push(resolve);
+    var batch = {
+      posts: posts,
+      epoch: typeof epoch === 'string' ? epoch : '',
+      settled: false,
+      resolve: function (value) {
+        if (batch.settled) return;
+        batch.settled = true;
+        resolve(value);
+      }
+    };
+    pendingBatches.push(batch);
     scheduleBatchFlush(Boolean(immediate));
   });
 }
@@ -534,6 +722,15 @@ function uint8ToBase64(bytes) {
   return btoa(binary);
 }
 
+function obsidianNoteFilename(post, idx) {
+  var datePart = canonicalDatePart(post.extractedAt);
+  var slug = String(post.authorName || 'member').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'post';
+  var actId = getPostActivityId(post);
+  var hashHex = String(post.contentHash || '').replace(/^hash:/, '').replace(/[^0-9a-z]/gi, '').slice(0, 16);
+  var suffix = actId || hashHex || String(idx + 1).padStart(3, '0');
+  return datePart + '-' + slug + '-' + suffix + '.md';
+}
+
 function exportObsidianZipInBackground(posts, cfg) {
   if (!Array.isArray(posts) || !posts.length || !self.fflate) return false;
   var files = {};
@@ -546,18 +743,18 @@ function exportObsidianZipInBackground(posts, cfg) {
     ''
   ];
 
+  var usedNames = {};
   posts.forEach(function (raw, idx) {
     var post = enrichPostIntelligence(raw);
-    var datePart = String(post.extractedAt || new Date().toISOString()).slice(0, 10);
-    var slug = String(post.authorName || 'member').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'post';
-    var match = String(post.urn || post.postUrl || '').match(/(\\d{6,})/);
-    var suffix = match ? match[1].slice(-6) : String(idx + 1).padStart(3, '0');
-    var filename = datePart + '-' + slug + '-' + suffix + '.md';
-    files['linkvault-obsidian-vault/posts/' + filename] = self.fflate.strToU8(buildObsidianMarkdownNote(post, cfg));
+    var base = obsidianNoteFilename(post, idx).replace(/\\.md$/, '');
+    var filename = base + '.md';
+    for (var n = 2; usedNames[filename.toLowerCase()]; n += 1) filename = base + '-' + n + '.md';
+    usedNames[filename.toLowerCase()] = true;
+    files[assertSafeZipEntryName('linkvault-obsidian-vault/posts/' + filename)] = self.fflate.strToU8(buildObsidianMarkdownNote(post, cfg));
     indexLines.push('- [[posts/' + filename.replace(/\\.md$/, '') + '|' + deriveObsidianTitle(post) + ']] — [[' + (post.authorName || 'LinkedIn Member') + ']] (' + (post.mediaType || 'Text') + ')');
   });
 
-  files['linkvault-obsidian-vault/README.md'] = self.fflate.strToU8(indexLines.join('\\n'));
+  files[assertSafeZipEntryName('linkvault-obsidian-vault/README.md')] = self.fflate.strToU8(indexLines.join('\\n'));
   var zipped = self.fflate.zipSync(files, { level: 6 });
   var base64 = uint8ToBase64(zipped);
   var prefix = (cfg && cfg.filenamePrefix) ? String(cfg.filenamePrefix).trim() : 'linkedin-saved-posts';
@@ -582,17 +779,22 @@ chrome.runtime.onMessage.addListener(function (message, _sender, sendResponse) {
   }
 
   if (message.type === 'UPSERT_WORKBENCH_POSTS') {
-    enqueueBatchPosts(message.posts, Boolean(message.immediate)).then(function (res) {
+    enqueueBatchPosts(message.posts, Boolean(message.immediate), message.epoch).then(function (res) {
       sendResponse(res);
     });
     return true;
   }
 
   if (message.type === 'REPLACE_WORKBENCH_POSTS') {
+    resetVaultWrites();
     enqueueWrite(async function () {
       var merged = mergePosts4Layer([], message.posts || [], true);
-      await setStorage({ linkvault_workbench_posts: merged });
-      sendResponse({ ok: true, count: merged.length });
+      var payload = { linkvault_workbench_posts: merged.posts };
+      payload[WRITE_EPOCH_KEY] = nextWriteEpoch();
+      var ok = await setStorage(payload);
+      sendResponse(ok
+        ? { ok: true, count: merged.posts.length, rejected: merged.rejected }
+        : { ok: false, error: SAVE_FAILED_MESSAGE });
     });
     return true;
   }
@@ -600,42 +802,50 @@ chrome.runtime.onMessage.addListener(function (message, _sender, sendResponse) {
   if (message.type === 'UPDATE_POST_META') {
     enqueueWrite(async function () {
       var res = await getStorage(['linkvault_workbench_posts']);
-      var existing = Array.isArray(res.linkvault_workbench_posts) ? res.linkvault_workbench_posts : [];
-      var targetKey = message.key;
+      var existing = sanitizePostList(res.linkvault_workbench_posts);
+      var targetKey = toBoundedText(message.key, 2048);
       var patch = message.patch || {};
-      var updatedList = existing.map(function (raw) {
-        var p = enrichPostIntelligence(raw);
+      var hasStatus = LV_READING_STATUSES.indexOf(String(patch.readingStatus || '')) !== -1;
+      var hasNotes = typeof patch.notes === 'string' || typeof patch.notes === 'number';
+      var updatedList = existing.map(function (p) {
         if (getCanonicalKey(p) === targetKey || p.id === targetKey) {
           return enrichPostIntelligence(Object.assign({}, p, {
-            readingStatus: patch.readingStatus !== undefined ? patch.readingStatus : p.readingStatus,
-            notes: patch.notes !== undefined ? String(patch.notes) : p.notes,
-            topics: Array.isArray(patch.topics) && patch.topics.length ? patch.topics : p.topics
+            readingStatus: hasStatus ? patch.readingStatus : p.readingStatus,
+            notes: hasNotes ? toBoundedText(patch.notes, 20000) : p.notes,
+            topics: Array.isArray(patch.topics) && patch.topics.length ? toBoundedTextList(patch.topics, 10, 60) : p.topics
           }));
         }
         return p;
       });
-      await setStorage({ linkvault_workbench_posts: updatedList });
-      sendResponse({ ok: true });
+      var ok = await setStorage({ linkvault_workbench_posts: updatedList });
+      sendResponse(ok ? { ok: true } : { ok: false, error: SAVE_FAILED_MESSAGE });
     });
     return true;
   }
 
   if (message.type === 'WIPE_LOCAL_DATA') {
+    resetVaultWrites();
     enqueueWrite(async function () {
-      pendingBatchPosts = [];
-      await setStorage({
+      var payload = {
         linkvault_workbench_posts: [],
-        linkvault_known_ids: [],
-        linkvault_settings: message.resetSettings ? DEFAULT_SETTINGS : undefined
-      });
+        linkvault_known_ids: []
+      };
+      if (message.resetSettings) payload.linkvault_settings = DEFAULT_SETTINGS;
+      payload[WRITE_EPOCH_KEY] = nextWriteEpoch();
+      var ok = await setStorage(payload);
       await new Promise(function (resolve) { chrome.storage.local.remove('linkvault_last_write_error', resolve); });
-      sendResponse({ ok: true });
+      sendResponse(ok ? { ok: true } : { ok: false, error: SAVE_FAILED_MESSAGE });
     });
     return true;
   }
 
   if (message.type === 'EXPORT_OBSIDIAN_ZIP') {
-    var ok = exportObsidianZipInBackground(message.posts || [], message.config || DEFAULT_SETTINGS);
+    var ok = false;
+    try {
+      ok = exportObsidianZipInBackground(message.posts || [], message.config || DEFAULT_SETTINGS);
+    } catch (zipErr) {
+      console.warn('LinkVault: Obsidian export failed', zipErr);
+    }
     sendResponse({ ok: ok });
     return false;
   }
@@ -1259,19 +1469,24 @@ ${sharedExtensionUtilsJs()}
 
     var mediaUrls = Array.from(card.querySelectorAll('a[href]'))
       .filter(function (a) { return !a.closest('.video-js, .vjs-control-bar, .update-components-actor, .entity-result__content-actor'); })
-      .map(function (a) { return normalizeCanonicalUrl(a.getAttribute('href') || ''); })
-      .filter(function (href) {
+      .map(function (a) {
+        var href = a.getAttribute('href') || '';
+        return { full: normalizeAttachmentUrl(href), canonical: normalizeCanonicalUrl(href) };
+      })
+      .filter(function (pair) {
         return (
-          href &&
-          href.startsWith('http') &&
-          !href.includes('linkedin.com/in/') &&
-          !href.includes('linkedin.com/company/') &&
-          !href.includes('/feed/update/') &&
-          !href.includes('/feed/hashtag/') &&
-          !href.includes('/my-items/') &&
-          href !== postUrl
+          pair.full &&
+          pair.canonical &&
+          pair.canonical.startsWith('http') &&
+          !pair.canonical.includes('linkedin.com/in/') &&
+          !pair.canonical.includes('linkedin.com/company/') &&
+          !pair.canonical.includes('/feed/update/') &&
+          !pair.canonical.includes('/feed/hashtag/') &&
+          !pair.canonical.includes('/my-items/') &&
+          pair.canonical !== postUrl
         );
-      });
+      })
+      .map(function (pair) { return pair.full; });
 
     return enrichPostIntelligence({
       id: '',
@@ -1313,6 +1528,17 @@ ${sharedExtensionUtilsJs()}
     shouldStop = false;
     collectedPosts = [];
 
+    var scanEpoch = '';
+    try {
+      scanEpoch = await new Promise(function (resolve) {
+        chrome.storage.local.get(['linkvault_write_epoch'], function (res) {
+          resolve(String((res && res.linkvault_write_epoch) || '0'));
+        });
+      });
+    } catch (_epochErr) {
+      scanEpoch = '';
+    }
+
     var scrollDelayMs = Number(options.scrollDelayMs || ${config.scrollDelayMs});
     var maxPosts = Number(options.maxPosts || ${config.maxPosts});
     var autoExpand = options.autoExpandSeeMore !== undefined ? Boolean(options.autoExpandSeeMore) : ${config.autoExpandSeeMore};
@@ -1321,6 +1547,7 @@ ${sharedExtensionUtilsJs()}
     var earlyExitThreshold = Math.max(1, Number(options.earlyExitThreshold || ${config.earlyExitThreshold}));
 
     var seenKeys = new Set();
+    var seenHashPosts = {};
     var processedNodes = new WeakSet();
     var knownIdSet = new Set();
     (Array.isArray(options.knownIds) ? options.knownIds : []).forEach(function (rawId) {
@@ -1335,6 +1562,7 @@ ${sharedExtensionUtilsJs()}
     });
 
     var idleCycles = 0;
+    var lastScrollHeight = 0;
     var cycle = 0;
     var knownStreak = 0;
     var skippedDuplicates = 0;
@@ -1351,10 +1579,12 @@ ${sharedExtensionUtilsJs()}
 
         var cards = getPostCards();
         var prevCount = collectedPosts.length;
+        var newObserved = 0;
 
         for (var idx = 0; idx < cards.length; idx += 1) {
           var card = cards[idx];
           if (processedNodes.has(card)) continue;
+          newObserved += 1;
           processedNodes.add(card);
 
           if (maxPosts > 0 && collectedPosts.length >= maxPosts) break;
@@ -1386,7 +1616,7 @@ ${sharedExtensionUtilsJs()}
               (actId && seenKeys.has('act:' + actId)) ||
               (parsed.postUrl && seenKeys.has(parsed.postUrl)) ||
               (unwrapped && seenKeys.has(unwrapped)) ||
-              (hash && seenKeys.has(hash));
+              (hash && (seenHashPosts[hash] || []).some(function (seen) { return !identitiesConflict(seen, parsed); }));
             if (isSessionDup) {
               skippedDuplicates += 1;
               continue;
@@ -1418,7 +1648,7 @@ ${sharedExtensionUtilsJs()}
           if (actId) seenKeys.add('act:' + actId);
           if (parsed.postUrl) seenKeys.add(parsed.postUrl);
           if (unwrapped) seenKeys.add(unwrapped);
-          if (hash) seenKeys.add(hash);
+          if (hash) { (seenHashPosts[hash] = seenHashPosts[hash] || []).push(parsed); }
 
           if (parsed.postUrl) resolvedUrls += 1;
           mediaBreakdown[parsed.mediaType] = (mediaBreakdown[parsed.mediaType] || 0) + 1;
@@ -1438,7 +1668,8 @@ ${sharedExtensionUtilsJs()}
           chrome.runtime.sendMessage({
             type: 'UPSERT_WORKBENCH_POSTS',
             posts: collectedPosts.slice(prevCount),
-            immediate: false
+            immediate: false,
+            epoch: scanEpoch
           });
         }
 
@@ -1455,7 +1686,10 @@ ${sharedExtensionUtilsJs()}
 
         if (stoppedEarlyOnKnownPost || (maxPosts > 0 && collectedPosts.length >= maxPosts)) break;
 
-        if (collectedPosts.length === prevCount && cycle > 1) idleCycles += 1;
+        var scrollHeightNow = document.body ? document.body.scrollHeight : 0;
+        var madeProgress = newObserved > 0 || scrollHeightNow !== lastScrollHeight || collectedPosts.length > prevCount;
+        lastScrollHeight = scrollHeightNow;
+        if (!madeProgress && cycle > 1) idleCycles += 1;
         else idleCycles = 0;
 
         window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
@@ -1467,16 +1701,26 @@ ${sharedExtensionUtilsJs()}
     } finally {
       scanStats.error = extractionError;
       isScanning = false;
+      var writeError = '';
       if (collectedPosts.length > 0) {
-        chrome.runtime.sendMessage({
-          type: 'UPSERT_WORKBENCH_POSTS',
-          posts: collectedPosts,
-          immediate: true
-        });
+        try {
+          var finalUpsert = await chrome.runtime.sendMessage({
+            type: 'UPSERT_WORKBENCH_POSTS',
+            posts: collectedPosts,
+            immediate: true,
+            epoch: scanEpoch
+          });
+          if (finalUpsert && finalUpsert.ok === false && !finalUpsert.stale) {
+            writeError = String(finalUpsert.error || 'Posts could not be saved to local storage.');
+          }
+        } catch (_flushErr) {
+          // A closed receiver already surfaces through the write-error banner.
+        }
       }
       chrome.runtime.sendMessage({
         type: 'SCAN_COMPLETE',
         error: extractionError,
+        writeError: writeError,
         stoppedByUser: shouldStop,
         stoppedEarlyOnKnownPost: stoppedEarlyOnKnownPost,
         stoppedAtUrl: stoppedAtUrl,
@@ -1498,7 +1742,8 @@ ${sharedExtensionUtilsJs()}
         count: collectedPosts.length,
         skippedDuplicates: scanStats.skippedDuplicates,
         resolvedUrls: scanStats.resolvedUrls,
-        mediaBreakdown: scanStats.mediaBreakdown
+        mediaBreakdown: scanStats.mediaBreakdown,
+        stoppedByUser: shouldStop
       });
       return true;
     }
@@ -2090,7 +2335,7 @@ function escapeHtml(str) {
 
 function escapeCsvCell(val) {
   var str = String(val || '').replace(/\\r\\n/g, '\\n').replace(/\\r/g, '\\n');
-  if (/^[=+\\-@\\t\\r]/.test(str)) str = "'" + str;
+  if (/^(?:[\\t\\r\\n]|[\\s\\u0000-\\u001f\\u007f]*[=+\\-@])/.test(str)) str = "'" + str;
   return /[",\\n]/.test(str) ? '"' + str.replace(/"/g, '""') + '"' : str;
 }
 
@@ -2649,6 +2894,7 @@ export function generateDashboardHtml(): string {
                   <button id="clearStorageBtn" type="button" class="btn btn-secondary hidden">Clear</button>
                 </div>
               </div>
+              <p id="importFeedback" class="import-feedback hidden" role="status"></p>
 
               <div id="vaultFilters" class="toolbar-bottom hidden">
                 <div class="filter-left">
@@ -3856,6 +4102,16 @@ tbody tr.active {
   flex: 1 1 240px;
 }
 
+.import-feedback {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--color-muted);
+}
+
+.import-feedback.import-feedback-error {
+  color: var(--color-danger);
+}
+
 .hidden {
   display: none !important;
 }
@@ -3991,6 +4247,7 @@ var els = {
   clearStorageBtn: document.getElementById('clearStorageBtn'),
   importFileBtn: document.getElementById('importFileBtn'),
   importFileInput: document.getElementById('importFileInput'),
+  importFeedback: document.getElementById('importFeedback'),
   formatSegmented: document.getElementById('formatSegmented'),
   cfgScrollDelay: document.getElementById('cfgScrollDelay'),
   cfgScrollDelayVal: document.getElementById('cfgScrollDelayVal'),
@@ -4046,7 +4303,7 @@ function safeHref(raw) {
 
 function escapeCsvCell(val) {
   var str = String(val || '').replace(/\\r\\n/g, '\\n').replace(/\\r/g, '\\n');
-  if (/^[=+\\-@\\t\\r]/.test(str)) str = "'" + str;
+  if (/^(?:[\\t\\r\\n]|[\\s\\u0000-\\u001f\\u007f]*[=+\\-@])/.test(str)) str = "'" + str;
   return /[",\\n]/.test(str) ? '"' + str.replace(/"/g, '""') + '"' : str;
 }
 
@@ -4351,20 +4608,33 @@ els.detailCard.addEventListener('change', function (e) {
   }
 });
 
-var notesDebounce = null;
+var notesTimers = {};
+var pendingNotes = {};
+function flushPendingNote(key) {
+  if (notesTimers[key]) {
+    clearTimeout(notesTimers[key]);
+    delete notesTimers[key];
+  }
+  if (!Object.prototype.hasOwnProperty.call(pendingNotes, key)) return;
+  var value = pendingNotes[key];
+  delete pendingNotes[key];
+  chrome.runtime.sendMessage({
+    type: 'UPDATE_POST_META',
+    key: key,
+    patch: { notes: value }
+  });
+}
+function flushAllPendingNotes() {
+  Object.keys(pendingNotes).forEach(flushPendingNote);
+}
 els.detailCard.addEventListener('input', function (e) {
   if (e.target.id === 'detailNotesInput') {
     var key = e.target.getAttribute('data-post-key');
     var notesVal = e.target.value;
     patchLocalPostMeta(key, { notes: notesVal });
-    if (notesDebounce) clearTimeout(notesDebounce);
-    notesDebounce = setTimeout(function () {
-      chrome.runtime.sendMessage({
-        type: 'UPDATE_POST_META',
-        key: key,
-        patch: { notes: notesVal }
-      });
-    }, 280);
+    pendingNotes[key] = notesVal;
+    if (notesTimers[key]) clearTimeout(notesTimers[key]);
+    notesTimers[key] = setTimeout(function () { flushPendingNote(key); }, 280);
   }
 });
 
@@ -4495,6 +4765,7 @@ els.postsTbody.addEventListener('click', async function (e) {
   }
   var row = e.target.closest('tr[data-key]');
   if (!row) return;
+  flushAllPendingNotes();
   activePostKey = row.getAttribute('data-key');
   applyFilterAndRender();
 });
@@ -4598,7 +4869,7 @@ function parseCsvToPosts(csvText) {
 
   var posts = [];
   for (var r = 1; r < rows.length; r += 1) {
-    var cols = rows[r];
+    var cols = rows[r].map(function (c) { return c.replace(/^'(?=[\\t\\r\\n]|[\\s\\u0000-\\u001f\\u007f]*[=+\\-@])/, ''); });
     if (!cols.length || cols.every(function (c) { return !c.trim(); })) continue;
     var rawUrl = iPostUrl >= 0 ? cols[iPostUrl] || '' : '';
     var rawUrn = iUrn >= 0 ? cols[iUrn] || '' : '';
@@ -4624,24 +4895,51 @@ function parseCsvToPosts(csvText) {
   return posts;
 }
 
+function showImportFeedback(message, isError) {
+  if (!els.importFeedback) return;
+  els.importFeedback.textContent = message;
+  els.importFeedback.classList.toggle('hidden', !message);
+  els.importFeedback.classList.toggle('import-feedback-error', Boolean(isError));
+}
+
 els.importFileBtn.addEventListener('click', function () { els.importFileInput.click(); });
 els.importFileInput.addEventListener('change', async function (e) {
   var file = e.target.files && e.target.files[0];
   if (!file) return;
+  showImportFeedback('', false);
   try {
     var text = await file.text();
-    var list = [];
+    var rawList = [];
+    var unsupported = false;
     if (file.name.toLowerCase().endsWith('.json')) {
       var parsed = JSON.parse(text);
-      list = Array.isArray(parsed) ? parsed : Array.isArray(parsed.posts) ? parsed.posts : [];
+      rawList = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.posts) ? parsed.posts : []);
     } else if (file.name.toLowerCase().endsWith('.csv')) {
-      list = parseCsvToPosts(text);
+      rawList = parseCsvToPosts(text);
+    } else {
+      unsupported = true;
     }
-    if (list.length) {
-      chrome.runtime.sendMessage({ type: 'UPSERT_WORKBENCH_POSTS', posts: list, immediate: true });
+    if (unsupported) {
+      showImportFeedback('Import a LinkVault JSON or CSV export.', true);
+    } else {
+      var valid = sanitizePostList(rawList);
+      var rejected = rawList.length - valid.length;
+      if (!valid.length) {
+        showImportFeedback(rawList.length
+          ? 'No valid posts found. ' + rejected + ' invalid record(s) were rejected.'
+          : 'No saved posts found in that file.', true);
+      } else {
+        chrome.runtime.sendMessage({ type: 'UPSERT_WORKBENCH_POSTS', posts: valid, immediate: true }, function (res) {
+          if (res && res.ok) {
+            showImportFeedback('Imported ' + valid.length + ' post(s)' + (rejected ? '; rejected ' + rejected + ' invalid record(s).' : '.'), false);
+          } else {
+            showImportFeedback((res && res.error) || 'Import could not be saved to local storage.', true);
+          }
+        });
+      }
     }
   } catch (_err) {
-    // Ignore malformed file
+    showImportFeedback('Could not parse that file. Import a LinkVault JSON or CSV export.', true);
   }
   e.target.value = '';
 });
@@ -4822,7 +5120,8 @@ chrome.storage.onChanged.addListener(function (changes, area) {
     renderWriteError(changes.linkvault_last_write_error.newValue);
   }
   if (changes.linkvault_workbench_posts) {
-    allPosts = (Array.isArray(changes.linkvault_workbench_posts.newValue) ? changes.linkvault_workbench_posts.newValue : []).map(enrichPostIntelligence);
+    allPosts = sanitizePostList(changes.linkvault_workbench_posts.newValue);
+    Object.keys(pendingNotes).forEach(function (k) { patchLocalPostMeta(k, { notes: pendingNotes[k] }); });
     selectedKeys = new Set(allPosts.map(getCanonicalKey));
     refreshTopicFilterOptions();
     applyFilterAndRender();
@@ -4841,7 +5140,7 @@ chrome.storage.onChanged.addListener(function (changes, area) {
 chrome.storage.local.get(['linkvault_workbench_posts', 'linkvault_settings', 'linkvault_known_ids'], function (res) {
   if (res.linkvault_settings) runtimeConfig = Object.assign({}, DEFAULT_SETTINGS, res.linkvault_settings);
   if (Array.isArray(res.linkvault_known_ids)) knownIds = res.linkvault_known_ids;
-  allPosts = (Array.isArray(res.linkvault_workbench_posts) ? res.linkvault_workbench_posts : []).map(enrichPostIntelligence);
+  allPosts = sanitizePostList(res.linkvault_workbench_posts);
   selectedKeys = new Set(allPosts.map(getCanonicalKey));
   syncSettingsForm();
   refreshTopicFilterOptions();

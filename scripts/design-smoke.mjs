@@ -283,6 +283,170 @@ export async function checkDesign({ context, extensionId, popup, dash, root, sho
   await scanPopup.waitForFunction(() => !document.getElementById('scanBtn').disabled && document.getElementById('pageState').textContent === 'Complete');
   assert.equal(await scanPopup.evaluate(() => extractedPosts.length), 3);
   pass('after the vault is cleared, a rescan imports the saved posts again');
+
+  // Regression: Clear during an active scan must stop the scan and reject its stale writes.
+  await store({ linkvault_workbench_posts: [], linkvault_known_ids: [] });
+  await store({ linkvault_settings: { scrollDelayMs: 3000, autoExpandSeeMore: false, incrementalSync: false, maxPosts: 0 } });
+  await dash.page.waitForFunction(() => runtimeConfig.scrollDelayMs === 3000);
+  await scanPopup.evaluate(() => { runtimeConfig.scrollDelayMs = 3000; });
+  fullPage = '<!doctype html><html><head><meta charset="utf-8"></head><body><main><h1>Saved Posts</h1><ul>' +
+    '<li>' + card('Mid Scan One', 'a7600000000000000001', 'First post collected before the vault is cleared mid-scan.') + '</li>' +
+    '<li>' + card('Mid Scan Two', 'a7600000000000000002', 'Second post collected before the vault is cleared mid-scan.') + '</li>' +
+    '<li>' + card('Mid Scan Three', 'a7600000000000000003', 'Third post collected before the vault is cleared mid-scan.') + '</li>' +
+    '</ul></main></body></html>';
+  await saved.reload();
+  await scanPopup.click('#scanBtn');
+  await scanPopup.waitForFunction(() => document.getElementById('pageState').textContent === 'Scanning...');
+  await dash.page.waitForFunction(() => allPosts.length === 3, null, { timeout: 10000 });
+  await clear.click();
+  await clear.click();
+  await scanPopup.waitForFunction(() => document.getElementById('pageState').textContent === 'Stopped', null, { timeout: 20000 });
+  await scanPopup.waitForTimeout(800);
+  assert.deepEqual(await read('linkvault_workbench_posts'), [], 'vault stays empty after Clear mid-scan');
+  pass('Clear during an active scan stops the scan and no scanned post is resurrected');
+
+  // Regression: a full (non-incremental) scan must keep scrolling through pages of only-known posts.
+  await store({ linkvault_settings: { scrollDelayMs: 50, autoExpandSeeMore: false, incrementalSync: false, maxPosts: 0 } });
+  await dash.page.waitForFunction(() => runtimeConfig.scrollDelayMs === 50);
+  await scanPopup.evaluate(() => { runtimeConfig.scrollDelayMs = 50; });
+  const knownIds = [];
+  for (let i = 1; i <= 9; i += 1) knownIds.push('770000000000000000' + i);
+  await store({
+    linkvault_workbench_posts: knownIds.map(id => ({
+      id: 'activity:' + id, urn: 'urn:li:activity:' + id,
+      authorName: 'Known Author ' + id.slice(-1), authorHeadline: 'Engineer at Example',
+      authorUrl: '', postUrl: 'https://www.linkedin.com/feed/update/urn:li:activity:' + id,
+      content: 'Already saved post ' + id, savedAtLabel: '2w', mediaType: 'Text',
+      mediaUrls: [], hashtags: [], extractedAt: '2026-11-27T00:00:00Z', notes: '', readingStatus: 'unread',
+    })),
+  });
+  const knownPage = nums => nums.map(n => '<li>' + card('Known Author ' + n, 'a770000000000000000' + n, 'Already saved post body for the full scan regression fixture.') + '</li>').join('');
+  const lazyPages = [
+    knownPage([4, 5]),
+    knownPage([6, 7]),
+    knownPage([8, 9]),
+    '<li>' + card('Brand New Author', 'a7700000000000000010', 'A brand new post that a full scan must still reach.') + '</li>',
+  ];
+  fullPage = '<!doctype html><html><head><meta charset="utf-8"></head><body><main><h1>Saved Posts</h1><ul>' + knownPage([1, 2, 3]) + '</ul></main></body></html>';
+  await saved.setViewportSize({ width: 400, height: 300 });
+  await saved.addInitScript(() => {
+    window.__lvAppendQueue = [];
+    window.__lvLastAppend = 0;
+    window.addEventListener('scroll', () => {
+      const now = Date.now();
+      if (now - window.__lvLastAppend < 120) return;
+      const next = window.__lvAppendQueue.shift();
+      const ul = document.querySelector('main ul');
+      if (next && ul) {
+        window.__lvLastAppend = now;
+        ul.insertAdjacentHTML('beforeend', next);
+      }
+    });
+  });
+  await saved.reload();
+  await saved.evaluate(pages => { window.__lvAppendQueue = pages; }, lazyPages);
+  await scanPopup.click('#scanBtn');
+  await scanPopup.waitForFunction(() => document.getElementById('pageState').textContent === 'Complete', null, { timeout: 20000 });
+  assert.deepEqual(await scanPopup.evaluate(() => extractedPosts.map(p => p.authorName)), ['Brand New Author']);
+  await dash.page.waitForFunction(() => allPosts.length === 10, null, { timeout: 10000 });
+  pass('full scan scrolls through pages of only-known posts until the feed is truly idle');
+
+  // Regression: a failed storage write must surface as an import error, not a silent ok.
+  await store({ linkvault_workbench_posts: [] });
+  await dash.page.evaluate(() => chrome.storage.local.set({ linkvault_filler: 'x'.repeat(10300000) }));
+  const bigPosts = [];
+  for (let i = 1; i <= 20; i += 1) {
+    bigPosts.push({
+      id: '', urn: 'urn:li:activity:78000000000000000' + (10 + i),
+      authorName: 'Quota Author ' + i, authorHeadline: '', authorUrl: '',
+      postUrl: 'https://www.linkedin.com/feed/update/urn:li:activity:78000000000000000' + (10 + i),
+      content: 'Quota post body ' + 'y'.repeat(50000),
+      savedAtLabel: '1w', mediaType: 'Text', mediaUrls: [], hashtags: [],
+      extractedAt: '2026-11-27T00:00:00Z', notes: '', readingStatus: 'unread',
+    });
+  }
+  await dash.page.locator('#importFileInput').setInputFiles({
+    name: 'quota-posts.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(bigPosts)),
+  });
+  await dash.page.waitForFunction(() => /could not be saved/i.test(document.getElementById('importFeedback').textContent || ''), null, { timeout: 15000 });
+  pass('a failed storage write surfaces as an import error instead of a silent ok');
+  await dash.page.evaluate(() => chrome.storage.local.remove(['linkvault_filler', 'linkvault_last_write_error']));
+  await dash.page.locator('#importFileInput').setInputFiles({
+    name: 'quota-posts.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(bigPosts)),
+  });
+  await dash.page.waitForFunction(() => (document.getElementById('importFeedback').textContent || '') === 'Imported 20 post(s).', null, { timeout: 15000 });
+  pass('imports succeed again once storage pressure is resolved');
+
+  // Regression: rapid notes edits across different posts must not lose the earlier edit.
+  const notePosts = [
+    { id: '', urn: 'urn:li:activity:7900000000000000001', authorName: 'Note Author One', authorHeadline: '', authorUrl: '', postUrl: 'https://www.linkedin.com/feed/update/urn:li:activity:7900000000000000001', content: 'First post for the notes debounce regression fixture.', savedAtLabel: '1w', mediaType: 'Text', mediaUrls: [], hashtags: [], extractedAt: '2026-11-27T00:00:00Z', notes: '', readingStatus: 'unread' },
+    { id: '', urn: 'urn:li:activity:7900000000000000002', authorName: 'Note Author Two', authorHeadline: '', authorUrl: '', postUrl: 'https://www.linkedin.com/feed/update/urn:li:activity:7900000000000000002', content: 'Second post for the notes debounce regression fixture.', savedAtLabel: '1w', mediaType: 'Text', mediaUrls: [], hashtags: [], extractedAt: '2026-11-27T00:00:00Z', notes: '', readingStatus: 'unread' },
+  ];
+  await store({ linkvault_workbench_posts: notePosts });
+  await dash.page.waitForFunction(() => allPosts.length === 2 && document.querySelectorAll('#postsTbody tr').length === 2);
+  await dash.page.locator('#postsTbody tr').nth(0).locator('td').nth(1).click();
+  await dash.page.fill('#detailNotesInput', 'note for the first post');
+  await dash.page.locator('#postsTbody tr').nth(1).locator('td').nth(1).click();
+  await dash.page.waitForFunction(() => (document.getElementById('detailNotesInput').getAttribute('data-post-key') || '').endsWith('000002'));
+  await dash.page.fill('#detailNotesInput', 'note for the second post');
+  await dash.page.waitForTimeout(700);
+  assert.deepEqual((await read('linkvault_workbench_posts')).map(p => [p.authorName, p.notes]), [
+    ['Note Author One', 'note for the first post'],
+    ['Note Author Two', 'note for the second post'],
+  ]);
+  pass('rapid notes edits across different posts are flushed per post, not lost');
+
+  // Regression: wrong-typed import records are coerced or rejected with feedback.
+  const hostileImport = [
+    { content: 123, authorName: {}, mediaUrls: 'not-an-array', hashtags: 'nope', readingStatus: 'weird', mediaType: 'GIF', topics: 'AI', notes: 42, extractedAt: 'not a date', postUrl: 42, urn: null },
+    { authorName: 'No Identity At All' },
+    { id: '', urn: 'urn:li:activity:7900000000000000010', authorName: 'Valid Author', authorHeadline: '', authorUrl: '', postUrl: 'https://www.linkedin.com/feed/update/urn:li:activity:7900000000000000010', content: 'A valid imported post sits beside invalid records.', savedAtLabel: '1w', mediaType: 'Text', mediaUrls: [], hashtags: [], extractedAt: '2026-11-27T00:00:00Z', notes: '', readingStatus: 'unread' },
+  ];
+  await store({ linkvault_workbench_posts: [] });
+  await dash.page.locator('#importFileInput').setInputFiles({
+    name: 'hostile.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(hostileImport)),
+  });
+  await dash.page.waitForFunction(() => /Imported 2 post\(s\); rejected 1 invalid record\(s\)\./.test(document.getElementById('importFeedback').textContent || ''), null, { timeout: 10000 });
+  const hostileStored = await read('linkvault_workbench_posts');
+  assert.equal(hostileStored.length, 2);
+  const coerced = hostileStored.find(p => p.authorName === 'LinkedIn Member');
+  assert(coerced, 'coerced record stored');
+  assert.equal(coerced.content, '123');
+  assert.deepEqual(coerced.mediaUrls, []);
+  assert.deepEqual(coerced.hashtags, []);
+  assert.equal(coerced.readingStatus, 'unread');
+  assert.equal(coerced.mediaType, 'Text');
+  assert.match(coerced.extractedAt, /^\d{4}-\d{2}-\d{2}T/);
+  await dash.page.waitForSelector('#postsTbody tr');
+  pass('wrong-typed import records are coerced or rejected with feedback; dashboard keeps rendering');
+
+  // Regression: the dashboard survives wrong-typed records already sitting in storage.
+  await store({ linkvault_workbench_posts: [{ content: 123, authorName: {}, mediaUrls: 'no', readingStatus: 'weird', mediaType: 'GIF', postUrl: 'https://www.linkedin.com/feed/update/urn:li:activity:7900000000000000011', urn: 'urn:li:activity:7900000000000000011', savedAtLabel: '1w', hashtags: [], extractedAt: '2026-11-27T00:00:00Z', notes: '' }] });
+  await dash.page.reload();
+  await dash.page.waitForSelector('#postsTbody tr', { timeout: 10000 });
+  pass('dashboard renders sanitized posts even when storage holds wrong types');
+
+  // Regression: the background merge never collapses posts whose activity IDs differ.
+  const dupA = { id: '', urn: 'urn:li:activity:7900000000000000021', authorName: 'Hash Twin', authorHeadline: '', authorUrl: '', postUrl: 'https://www.linkedin.com/feed/update/urn:li:activity:7900000000000000021', content: 'Identical opening text for the background merge regression test.', savedAtLabel: '1w', mediaType: 'Text', mediaUrls: [], hashtags: [], extractedAt: '2026-11-27T00:00:00Z', notes: '', readingStatus: 'unread' };
+  const dupB = Object.assign({}, dupA, { urn: 'urn:li:activity:7900000000000000022', postUrl: 'https://www.linkedin.com/feed/update/urn:li:activity:7900000000000000022' });
+  await store({ linkvault_workbench_posts: [] });
+  const mergeReply = await dash.page.evaluate(posts => chrome.runtime.sendMessage({ type: 'UPSERT_WORKBENCH_POSTS', posts, immediate: true }), [dupA, dupB]);
+  assert.equal(mergeReply.ok, true);
+  assert.equal((await read('linkvault_workbench_posts')).length, 2, 'distinct activity IDs survive an identical content hash');
+  pass('background merge never collapses posts whose activity IDs differ');
+
+  // Regression: generated CSV exports neutralize formula cells behind control characters.
+  const csvGuard = await dash.page.evaluate(() => [
+    escapeCsvCell('\r\n=HYPERLINK("https://evil.invalid","x")'),
+    escapeCsvCell('\t+1'),
+    escapeCsvCell(' @cmd'),
+    escapeCsvCell('plain'),
+  ]);
+  assert(csvGuard[0].startsWith('"\''), csvGuard[0]);
+  assert(csvGuard[1].startsWith("'"), csvGuard[1]);
+  assert(csvGuard[2].startsWith("'"), csvGuard[2]);
+  assert.equal(csvGuard[3], 'plain');
+  pass('generated CSV exports guard formula cells behind leading control characters');
   fullPage = '';
   assert.deepEqual(errors, [], 'scan popup console and page errors');
   await scanPopup.close();

@@ -7,6 +7,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { chromium } from 'playwright';
 import { unzipSync, strFromU8 } from 'fflate';
 import { checkDesign } from './design-smoke.mjs';
@@ -72,11 +73,48 @@ manifest.content_scripts[0].matches.length === 1
 console.log('4. Build and inspect upload ZIP');
 execFileSync(process.execPath, [path.join(root, 'node_modules/tsx/dist/cli.mjs'), 'scripts/export-cws-assets.ts'], { stdio: 'inherit' });
 const zip = unzipSync(fs.readFileSync(path.join(root, 'cws-assets/linkvault-cws-upload.zip')));
+const zipManifest = JSON.parse(strFromU8(zip['manifest.json']));
+zipManifest.version === pkg.version ? pass('upload ZIP version matches package.json') : fail('upload ZIP has a stale version');
+const packagedFiles = fs.readdirSync(distDir, { recursive: true }).map(String).filter(file => fs.statSync(path.join(distDir, file)).isFile());
+packagedFiles.length === Object.keys(zip).length && packagedFiles.every(file =>
+  zip[file] && Buffer.from(zip[file]).equals(fs.readFileSync(path.join(distDir, file))))
+  ? pass('upload ZIP exactly matches the fresh extension build')
+  : fail('upload ZIP differs from extension-dist');
+zip.LICENSE && /MIT License/.test(strFromU8(zip.LICENSE)) ? pass('ZIP includes the project MIT license') : fail('ZIP missing project license');
+const archive = fs.readFileSync(path.join(root, 'cws-assets/linkvault-cws-upload.zip'));
+const checksum = fs.readFileSync(path.join(root, 'cws-assets/linkvault-cws-upload.zip.sha256'), 'utf8').split(/\s+/)[0];
+createHash('sha256').update(archive).digest('hex') === checksum ? pass('upload ZIP checksum matches') : fail('upload ZIP checksum mismatch');
+for (const [name, width, height, color] of [
+  ['store-icon-128.png', 128, 128, 6],
+  ['small-promo-440x280.png', 440, 280, 2],
+  ['marquee-1400x560.png', 1400, 560, 2],
+  ['screenshot-1-workbench-1280x800.png', 1280, 800, 2],
+  ['screenshot-2-privacy-1280x800.png', 1280, 800, 2],
+]) {
+  const png = fs.readFileSync(path.join(root, 'cws-assets', name));
+  png.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) &&
+    png.readUInt32BE(16) === width && png.readUInt32BE(20) === height && png[24] === 8 && png[25] === color
+    ? pass(`store PNG ${name}: ${width}x${height}, ${color === 2 ? 'RGB' : 'RGBA'}`)
+    : fail(`invalid store PNG: ${name}`);
+}
+JSON.stringify(manifest.permissions.slice().sort()) === JSON.stringify(['downloads', 'scripting', 'storage']) &&
+  JSON.stringify(manifest.host_permissions) === JSON.stringify(['https://www.linkedin.com/my-items/*']) &&
+  JSON.stringify(manifest.content_scripts[0].matches) === JSON.stringify(['https://www.linkedin.com/my-items/*'])
+  ? pass('permissions and host access exactly match the documented boundary')
+  : fail('permissions or host access exceed the documented boundary');
 for (const name of ['BRICOLAGE-GROTESQUE-OFL.txt', 'JETBRAINS-MONO-OFL.txt', 'PLUS-JAKARTA-SANS-OFL.txt', 'FFLATE-MIT.txt']) {
   const entry = zip['licenses/' + name];
   entry && /Permission is hereby granted|SIL OPEN FONT LICENSE/.test(strFromU8(entry))
     ? pass('ZIP contains full license: ' + name)
     : fail('ZIP missing license: ' + name);
+}
+
+console.log('4b. Audit regression unit tests');
+try {
+  execFileSync(process.execPath, [path.join(root, 'node_modules/tsx/dist/cli.mjs'), 'scripts/audit-regressions.ts'], { stdio: 'inherit' });
+  pass('audit regression unit tests');
+} catch {
+  fail('audit regression unit tests failed');
 }
 
 console.log('5. Load extension in headless Chromium');
