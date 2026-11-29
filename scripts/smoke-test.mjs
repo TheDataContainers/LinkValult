@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { unzipSync, strFromU8 } from 'fflate';
+import { checkDesign } from './design-smoke.mjs';
 
 const root = process.cwd();
 const distDir = path.join(root, 'extension-dist');
@@ -135,11 +136,11 @@ if (chromium) {
       for (let i = 0; i < 5000; i += 1) {
         posts.push({
           id: `smoke-${i}`,
-          urn: `urn:li:activity:${7000000000000000000 + i}`,
+          urn: `urn:li:activity:${7000000000000000000n + BigInt(i)}`,
           authorName: `Smoke Author ${i}`,
           authorHeadline: 'Smoke check persona',
           authorUrl: 'https://www.linkedin.com/in/smoke/',
-          postUrl: `https://www.linkedin.com/feed/update/urn:li:activity:${7000000000000000000 + i}/`,
+          postUrl: `https://www.linkedin.com/feed/update/urn:li:activity:${7000000000000000000n + BigInt(i)}/`,
           content: `Smoke post ${i}: validating local storage quota.`,
           savedAtLabel: '1w',
           mediaType: 'Text',
@@ -155,19 +156,20 @@ if (chromium) {
       await chrome.storage.local.set({ linkvault_workbench_posts: posts });
       const res = await chrome.storage.local.get('linkvault_workbench_posts');
       const count = res.linkvault_workbench_posts.length;
+      const unique = new Set(res.linkvault_workbench_posts.map(post => post.postUrl)).size;
       await chrome.storage.local.set({ linkvault_workbench_posts: [] });
-      return count;
+      return { count, unique };
     });
-    seeded === 5000
-      ? pass('5,000 posts save to chrome.storage.local')
-      : fail(`expected 5,000 seeded posts, got ${seeded}`);
+    seeded.count === 5000 && seeded.unique === 5000
+      ? pass('5,000 unique posts save to chrome.storage.local')
+      : fail(`expected 5,000 unique seeded posts, got ${JSON.stringify(seeded)}`);
 
     // The 8 MB soft warning must appear above the threshold and hide below it.
     const warningWorks = await dash.page.evaluate(() => {
       if (typeof updateStorageFootprint !== 'function') return 'missing updateStorageFootprint';
-      updateStorageFootprint(9 * 1024 * 1024);
+      updateStorageFootprint(8 * 1024 * 1024 + 1);
       const shown = !document.getElementById('storageWarning').classList.contains('hidden');
-      updateStorageFootprint(1024);
+      updateStorageFootprint(8 * 1024 * 1024);
       const hiddenAgain = document.getElementById('storageWarning').classList.contains('hidden');
       return shown && hiddenAgain;
     });
@@ -200,6 +202,7 @@ if (chromium) {
       await view.page.screenshot({ path: path.join(shotsDir, name + '-xss.png'), fullPage: true });
     }
     await dash.page.evaluate(() => chrome.storage.local.set({ linkvault_workbench_posts: [] }));
+    await checkDesign({ context, extensionId, popup, dash, root, shotsDir, pass });
     for (const [name, view] of [['popup', popup], ['dashboard', dash]]) {
       if (view.errors.length) fail(name + ' console/page errors: ' + view.errors.join(' | '));
     }

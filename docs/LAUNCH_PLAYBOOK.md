@@ -35,10 +35,10 @@ This playbook sequences launching **LinkVault** as a free, open-source, privacy-
 
 ---
 
-## Phase 3: GitHub Open-Source Release (`v1.3.0`)
+## Phase 3: GitHub Open-Source Release (`v2.1.0`)
 
 1. Push the repository to GitHub with `README.md`, `LICENSE` (MIT), `PRIVACY.md`, `CONTRIBUTING.md`, and `.github/ISSUE_TEMPLATE/dom-selector-broken.md`.
-2. Tag and publish a GitHub Release (`v1.3.0`) attaching `cws-assets/linkvault-cws-upload.zip` so developer users can inspect and sideload it directly from Releases.
+2. Tag and publish a GitHub Release (`v2.1.0`) attaching `cws-assets/linkvault-cws-upload.zip` so developer users can inspect and sideload it directly from Releases.
 3. Add repository topics: `chrome-extension`, `manifest-v3`, `obsidian`, `notion`, `linkedin`, `local-first`, `knowledge-management`.
 
 ---
