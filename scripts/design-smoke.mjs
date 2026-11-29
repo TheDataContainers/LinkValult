@@ -13,10 +13,14 @@ export async function checkDesign({ context, extensionId, popup, dash, root, sho
     mediaType: 'Text', mediaUrls: [], hashtags: [], savedAtLabel: '1w',
     extractedAt: '2026-11-27T00:00:00Z', notes: '', readingStatus: 'unread',
   };
-  await store({ linkvault_workbench_posts: [], linkvault_known_ids: [] });
+  await store({ linkvault_workbench_posts: [], linkvault_known_ids: [], linkvault_theme: 'light' });
   await popup.page.reload();
+  await dash.page.reload();
+  await popup.page.waitForFunction(() => document.documentElement.getAttribute('data-theme') === 'light');
+  await dash.page.waitForFunction(() => document.documentElement.getAttribute('data-theme') === 'light');
   await popup.page.waitForSelector('#offPageNotice', { state: 'visible' });
   await dash.page.waitForSelector('#emptyState', { state: 'visible' });
+  assert.equal(await dash.page.locator('[data-theme-choice="light"]').getAttribute('aria-pressed'), 'true');
   for (const id of ['vaultScorecard', 'vaultFilters', 'clearStorageBtn', 'vaultScanActions']) {
     assert.equal(await dash.page.isVisible('#' + id), false, id + ' is hidden in empty vault');
   }
@@ -26,8 +30,14 @@ export async function checkDesign({ context, extensionId, popup, dash, root, sho
     foreground: getComputedStyle(el).color,
     background: getComputedStyle(el).backgroundColor,
   }));
-  assert.equal(ctaContrast.foreground, 'rgb(255, 255, 255)', 'CTA text must not inherit the low-contrast link color');
-  assert.equal(ctaContrast.background, 'rgb(37, 99, 235)');
+  // Primary is ink (near-black in light / near-white in dark), not brand blue.
+  const bg = ctaContrast.background.replace(/\s/g, '');
+  const fg = ctaContrast.foreground.replace(/\s/g, '');
+  assert.ok(
+    (bg === 'rgb(18,20,26)' && fg === 'rgb(255,255,255)') ||
+    (bg === 'rgb(244,246,248)' && fg === 'rgb(12,14,18)'),
+    'CTA uses ink primary with contrasting label, got fg=' + ctaContrast.foreground + ' bg=' + ctaContrast.background,
+  );
   assert.equal(await popup.page.locator('#offPageNotice li').count(), 3);
   await screenshot(dash.page, 'dashboard-empty');
   await screenshot(popup.page, 'popup-empty');

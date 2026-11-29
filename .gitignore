@@ -10,3 +10,4 @@ coverage/
 .env*
 
 .impeccable/hook.cache.json
+.taste-skill/

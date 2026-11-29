@@ -4,7 +4,7 @@ import { ExtensionConfig, ExtensionFile } from './types';
 import packageJson from '../../package.json';
 import { EXTENSION_LICENSES } from './licenses';
 import { SHARED_UI_RUNTIME_SOURCE } from './uiRuntime';
-import { EXTENSION_THEME_CSS } from './theme';
+import { EXTENSION_THEME_CSS, THEME_RUNTIME_JS } from './theme';
 
 function scanErrorHtml(): string {
   return `<section id="scanErrorPanel" class="scan-error hidden" role="alert">
@@ -1788,7 +1788,14 @@ export function generatePopupHtml(_config: ExtensionConfig): string {
     <div class="shell">
       <header class="topbar">
         <div class="brand">LinkVault</div>
-        <div id="pageState" class="state-label" role="status" aria-live="polite">Checking tab...</div>
+        <div class="topbar-end">
+          <div id="pageState" class="state-label" role="status" aria-live="polite">Checking tab...</div>
+          <div class="theme-toggle theme-toggle-compact" role="group" aria-label="Color theme">
+            <button type="button" data-theme-choice="light" aria-pressed="false" title="Light">L</button>
+            <button type="button" data-theme-choice="dark" aria-pressed="false" title="Dark">D</button>
+            <button type="button" data-theme-choice="system" aria-pressed="true" title="Auto">A</button>
+          </div>
+        </div>
       </header>
 
       <main class="main">
@@ -1875,15 +1882,28 @@ body {
 .brand {
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: 15px;
-  letter-spacing: -0.02em;
+  font-size: 16px;
+  letter-spacing: -0.03em;
   color: var(--color-text);
+}
+
+.topbar-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .state-label {
   font-size: 11px;
   color: var(--color-muted);
   font-weight: 500;
+}
+
+.theme-toggle-compact button {
+  min-width: 22px;
+  padding: 3px 6px;
+  font-size: 10px;
+  font-weight: 600;
 }
 
 .main {
@@ -1897,8 +1917,8 @@ body {
 .panel {
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: 12px;
-  padding: 14px;
+  border-radius: var(--radius-card);
+  padding: 16px;
 }
 
 .notice-title {
@@ -2039,19 +2059,20 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 8px 12px;
-  border-radius: 8px;
+  padding: 9px 14px;
+  border-radius: var(--radius-control);
   border: 1px solid transparent;
   font-family: var(--font-sans);
   font-size: 12px;
   font-weight: 600;
+  letter-spacing: -0.01em;
   cursor: pointer;
   white-space: nowrap;
 }
 
 .btn-primary {
   background: var(--color-primary);
-  color: var(--color-white);
+  color: var(--color-primary-fg);
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -2065,7 +2086,7 @@ body {
 }
 
 .btn-secondary {
-  background: var(--color-input);
+  background: var(--color-surface);
   color: var(--color-secondary);
   border-color: var(--color-border-strong);
 }
@@ -2210,6 +2231,8 @@ var DEFAULT_CFG = ${JSON.stringify(
 
 ${sharedExtensionUtilsJs()}
 
+${THEME_RUNTIME_JS}
+
 var activeTabId = null;
 var extractedPosts = [];
 var knownIds = [];
@@ -2229,6 +2252,9 @@ var els = {
 };
 
 ${SHARED_UI_RUNTIME_SOURCE}
+
+loadTheme();
+bindThemeToggles();
 
 function escapeHtml(str) {
   return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -2613,6 +2639,13 @@ export function generateDashboardHtml(): string {
               <span class="brand-text">LinkVault</span>
             </div>
             <button id="closeSidebarBtn" type="button" class="icon-btn mobile-only" aria-label="Close navigation menu">✕</button>
+          </div>
+          <div class="sidebar-theme">
+            <div class="theme-toggle" role="group" aria-label="Color theme">
+              <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+              <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+              <button type="button" data-theme-choice="system" aria-pressed="true">Auto</button>
+            </div>
           </div>
 
           <nav class="nav-list" aria-label="Primary navigation">
@@ -3068,12 +3101,16 @@ body {
   gap: 10px;
 }
 
+.sidebar-theme {
+  padding: 0 16px 12px;
+}
+
 .brand-icon {
   width: 28px;
   height: 28px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--color-primary);
-  color: var(--color-white);
+  color: var(--color-primary-fg);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -3117,7 +3154,7 @@ body {
 }
 
 .nav-item.active {
-  background: var(--color-wash);
+  background: var(--color-nav-active);
   color: var(--color-text);
   font-weight: 600;
 }
@@ -3222,12 +3259,12 @@ body {
   padding: 6px;
   background: var(--color-surface);
   border: 1px solid var(--color-border-strong);
-  border-radius: 10px;
+  border-radius: var(--radius-card);
   z-index: 20;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--shadow-menu);
 }
 
 .export-menu-item {
@@ -3365,11 +3402,12 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 7px 12px;
+  padding: 8px 14px;
   font-family: var(--font-sans);
   font-size: 12px;
   font-weight: 600;
-  border-radius: 8px;
+  letter-spacing: -0.01em;
+  border-radius: var(--radius-control);
   border: 1px solid transparent;
   cursor: pointer;
   white-space: nowrap;
@@ -3378,7 +3416,7 @@ body {
 
 .btn-primary {
   background: var(--color-primary);
-  color: var(--color-white);
+  color: var(--color-primary-fg);
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -3392,7 +3430,7 @@ body {
 }
 
 .btn-secondary {
-  background: var(--color-input);
+  background: var(--color-surface);
   color: var(--color-secondary);
   border-color: var(--color-border-strong);
 }
@@ -3966,7 +4004,12 @@ var DEFAULT_SETTINGS = ${JSON.stringify(
 
 ${sharedExtensionUtilsJs()}
 
+${THEME_RUNTIME_JS}
+
 ${SHARED_UI_RUNTIME_SOURCE}
+
+loadTheme();
+bindThemeToggles();
 
 var POSTGRES_SQL_TEXT = [
   '-- PostgreSQL Schema & Idempotent Upsert Routine for LinkVault Exports',
