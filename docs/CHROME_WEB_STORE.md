@@ -7,7 +7,7 @@ This document contains ready-to-use metadata, Single Purpose and permission just
 - **Extension Name (Manifest `name`)**: `LinkVault — Saved Posts Exporter`
 - **Short Summary (≤ 132 chars)**: `Local-first tool to export and deduplicate your saved LinkedIn posts to CSV, JSON, or Markdown. Not affiliated with LinkedIn.`
 - **Category**: Productivity
-- **Privacy Policy URL**: Link directly to your deployed public landing page privacy anchor (`https://<your-domain>/#privacy`) or raw `PRIVACY.md` in your public GitHub repository.
+- **Privacy Policy URL**: `https://raw.githubusercontent.com/TheDataContainers/LinkValult/main/PRIVACY.md` (the repository must be public for reviewers to open it).
 
 ## 2. Single Purpose Description (Privacy Practices Tab)
 
@@ -36,11 +36,11 @@ Run `npm run build:extension && npm run build:cws-assets` to generate the upload
 - [x] Screenshots (`1280x800` 24-bit opaque PNG): `cws-assets/screenshot-1-workbench-1280x800.png` and `cws-assets/screenshot-2-privacy-1280x800.png`
 - [x] Small promo tile (`440x280` 24-bit opaque PNG): `cws-assets/small-promo-440x280.png`
 - [x] Marquee promo tile (`1400x560` 24-bit opaque PNG): `cws-assets/marquee-1400x560.png`
-- [ ] Public URL hosting `#privacy` or `PRIVACY.md` for the mandatory Privacy Policy link
+- [x] Privacy Policy link: `PRIVACY.md` on GitHub (confirm the repository is public before submitting)
 
 ## 6. Policy & Platform Risk Note (Important)
 
 LinkVault complies technically with **Manifest V3** requirements (no remote code, least-privilege `host_permissions` scoped to `/my-items/*`, zero external telemetry, user-initiated execution). However, automated extraction from LinkedIn exists in a sensitive policy area under LinkedIn's User Agreement, and Chrome Web Store reviewers occasionally apply extra scrutiny to extensions interacting with LinkedIn. To minimize review friction:
 - Keep scraping strictly **user-triggered** (never auto-run on page load or in background alarms).
 - Keep conservative scroll pacing (`1600ms–2000ms`) enabled by default.
-- Frame the store listing clearly as **personal archive / local backup of the user's own saved bookmarks**, and maintain the non-affiliation disclaimer in both the listing and `manifest.json`.
+- Frame the store listing clearly as **personal archive / local backup of the user's own saved bookmarks**, and maintain the non-affiliation disclaimer in both the listing and `manifest.json` (the manifest description ends with "Not affiliated with LinkedIn.").

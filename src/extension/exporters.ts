@@ -1796,7 +1796,7 @@ export const LINKEDIN_DOM_FIXTURES: DomFixturePreset[] = [
   },
 ];
 
-export const SAMPLE_SAVED_POSTS: SavedPost[] = [
+export const SAMPLE_SAVED_POSTS: SavedPost[] = ([
   {
     id: 'activity:7261490123841028096',
     urn: 'urn:li:activity:7261490123841028096',
@@ -1923,4 +1923,4 @@ export const SAMPLE_SAVED_POSTS: SavedPost[] = [
     readingMinutes: 1,
     extractedAt: '2026-11-12T10:15:00.000Z',
   },
-].map(enrichPostIntelligence);
+] as SavedPost[]).map(enrichPostIntelligence);

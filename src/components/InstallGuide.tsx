@@ -40,9 +40,9 @@ const PERMISSIONS = [
     purpose: 'Reads visible saved post cards on your active LinkedIn Saved Posts tab only when you click Scan.',
   },
   {
-    permission: 'storage & unlimitedStorage',
+    permission: 'storage',
     scope: 'chrome.storage.local (serialized queue)',
-    purpose: 'Persists multi-year post archives, notes, reading status, and sync checkpoints locally without 10 MB quota truncation.',
+    purpose: 'Persists post archives, notes, reading status, and sync checkpoints locally; storage usage is inspectable in the Privacy tab.',
   },
   {
     permission: 'downloads',

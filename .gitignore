@@ -3,6 +3,7 @@ build/
 dist/
 extension-dist/
 cws-assets/
+smoke-output/
 coverage/
 .DS_Store
 *.log

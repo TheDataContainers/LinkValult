@@ -46,6 +46,7 @@ Open `http://localhost:3000` to view the public product & privacy landing page, 
 - `npm run dev` — Start the Vite development server on port 3000
 - `npm run build` — Build the web application to `dist/`
 - `npm run lint` — Run TypeScript typechecking (`tsc --noEmit`)
+- `npm run check` — Type-check, build the extension, syntax-check every generated script, validate the manifest, and load it in headless Chromium (browser step needs `npx playwright install chromium` once)
 
 ## Export Schema
 

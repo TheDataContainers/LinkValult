@@ -11,8 +11,9 @@
     "build:extension": "tsx scripts/export-extension.ts",
     "build:cws-assets": "tsx scripts/export-cws-assets.ts",
     "preview": "vite preview",
-    "clean": "rm -rf dist server.js extension-dist cws-assets",
-    "lint": "tsc --noEmit"
+    "clean": "rm -rf dist server.js extension-dist cws-assets smoke-output",
+    "lint": "tsc --noEmit",
+    "check": "tsc --noEmit && node scripts/smoke-test.mjs"
   },
   "dependencies": {
     "@fontsource/bricolage-grotesque": "^5.3.0",
@@ -36,8 +37,9 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.21",
-    "esbuild": "^0.25.0",
+    "esbuild": "^0.28.0",
     "tailwindcss": "^4.3.3",
+    "playwright": "^1.49.0",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2",
     "@types/express": "^4.17.21"
