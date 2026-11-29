@@ -1,0 +1,34 @@
+# Changelog
+
+All notable changes to LinkVault are documented here. This project follows [Semantic Versioning](https://semver.org/).
+
+## [2.1.0] - 2026-11-28
+
+Version 2.1.0 follows the earlier 2.0.0 build, so Chrome treats this release as an upgrade.
+
+### Fixed
+- Scanning works on LinkedIn's current Saved Posts layout. LinkedIn keeps pages you visited earlier (Feed, My Network) hidden in the page. The scanner used to read those, exporting the wrong posts with no URLs. It now reads only the visible saved-post cards.
+- Each post's age is read correctly. The connection degree ("3rd+") is no longer used in its place.
+- Author headlines no longer include the post age.
+- The Workbench no longer breaks on posts that contain quotes.
+
+### Changed
+- Already-saved posts are skipped by their LinkedIn activity ID before being parsed, on every scan. Saving one new post on LinkedIn means the next scan processes only that post. "Stop when posts are already saved" now only controls whether scrolling stops early.
+- The popup shows how many posts are in the vault, instead of the internal dedupe checkpoint count.
+- New onboarding for an empty vault. Scan errors now show a panel with a Retry button and a link to report a layout change.
+- Reset, Clear, and Wipe need a second click within four seconds.
+- Scans can't get stuck on "Scanning". Unresponsive requests time out, and reloading or closing the LinkedIn tab ends the scan with a clear error.
+- Muted text contrast meets WCAG AA, and keyboard focus is visible.
+
+### Security and privacy
+- Removed the `unlimitedStorage` and `activeTab` permissions. A warning appears when the vault nears 8 MB.
+- Added a strict content security policy for extension pages and escaped single quotes in rendered HTML.
+- Removed leftover AI Studio code and dependencies (`@google/genai`, `express`, `dotenv`).
+- The development server binds to `127.0.0.1` only.
+- The extension ZIP now includes the font (OFL) and fflate (MIT) licenses.
+- The privacy policy was rewritten to match what the extension actually does.
+
+### Developer
+- `npm run check` type-checks the project, builds the extension, loads it in Chromium, and runs smoke and design tests. The tests cover scan recovery, hidden-route fixtures, repeat-scan deduplication, and new-post-only scans.
+- A GitHub Actions smoke workflow runs on pull requests.
+- The lockfile now includes optional dependencies for every platform, so `npm ci` works on Linux.
