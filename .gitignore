@@ -11,3 +11,5 @@ coverage/
 
 .impeccable/hook.cache.json
 .taste-skill/
+
+.impeccable/config.local.json

@@ -10,5 +10,12 @@
         "reason": "LinkVault product face already shipped in theme.ts and extension packages; UI revamp plan preserves identity"
       }
     ]
+  },
+  "hook": {
+    "enabled": true,
+    "limits": {
+      "maxFindings": 5,
+      "maxChars": 8000
+    }
   }
 }
