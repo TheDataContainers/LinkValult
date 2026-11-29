@@ -13,7 +13,7 @@ Version 2.1.0 follows the earlier 2.0.0 build, so Chrome treats this release as 
 - The Workbench no longer breaks on posts that contain quotes.
 
 ### Changed
-- Already-saved posts are skipped by their LinkedIn activity ID before being parsed, on every scan. Saving one new post on LinkedIn means the next scan processes only that post. "Stop when posts are already saved" now only controls whether scrolling stops early.
+- Already-saved posts are skipped by their LinkedIn activity ID before being parsed, on every scan. Saving one new post on LinkedIn means the next scan processes only that post. "Stop when posts are already saved" now only controls whether scrolling stops early. The vault is the record of known posts, so after you delete or clear posts, the next scan imports them again.
 - The popup shows how many posts are in the vault, instead of the internal dedupe checkpoint count.
 - New onboarding for an empty vault. Scan errors now show a panel with a Retry button and a link to report a layout change.
 - Reset, Clear, and Wipe need a second click within four seconds.

@@ -275,7 +275,15 @@ export async function checkDesign({ context, extensionId, popup, dash, root, sho
   await scanPopup.waitForFunction(() => document.getElementById('knownHistoryLabel').textContent.includes('in vault'));
   const vault2 = await read('linkvault_workbench_posts');
   assert.deepEqual(['Saved Author One', 'Saved Author Two', 'Saved Author Three'].map(n => vault2.filter(p => p.authorName === n).length), [1, 1, 1]);
-  pass('a newly saved post is the only one parsed; known posts are skipped by activity ID');  fullPage = '';
+  pass('a newly saved post is the only one parsed; known posts are skipped by activity ID');
+
+  await store({ linkvault_workbench_posts: [] });
+  await saved.reload();
+  await scanPopup.click('#scanBtn');
+  await scanPopup.waitForFunction(() => !document.getElementById('scanBtn').disabled && document.getElementById('pageState').textContent === 'Complete');
+  assert.equal(await scanPopup.evaluate(() => extractedPosts.length), 3);
+  pass('after the vault is cleared, a rescan imports the saved posts again');
+  fullPage = '';
   assert.deepEqual(errors, [], 'scan popup console and page errors');
   await scanPopup.close();
   await saved.close();

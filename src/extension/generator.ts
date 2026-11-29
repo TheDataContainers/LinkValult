@@ -2449,7 +2449,7 @@ async function startPopupScan() {
       deduplicateByUrl: runtimeConfig.deduplicateByUrl,
       incrementalSync: incrementalSync,
       earlyExitThreshold: runtimeConfig.earlyExitThreshold,
-      knownIds: knownIds.concat(await getVaultKnownIds())
+      knownIds: await getVaultKnownIds()
     });
   } catch (error) { popupScan.fail(error); }
 }
@@ -4690,7 +4690,7 @@ async function startDashboardScan() {
       deduplicateByUrl: runtimeConfig.deduplicateByUrl,
       incrementalSync: runtimeConfig.incrementalSync,
       earlyExitThreshold: runtimeConfig.earlyExitThreshold,
-      knownIds: knownIds.concat(await getVaultKnownIds())
+      knownIds: await getVaultKnownIds()
     });
   } catch (error) { dashboardScan.fail(error); }
 }
