@@ -2,6 +2,7 @@ import { strToU8, zipSync } from 'fflate';
 import { EXTENSION_FONT_ASSETS, FFLATE_UMD_SOURCE } from './bundledAssets';
 import { ExtensionConfig, ExtensionFile } from './types';
 import packageJson from '../../package.json';
+import { EXTENSION_LICENSES } from './licenses';
 
 function sharedExtensionUtilsJs(): string {
   return `
@@ -222,7 +223,10 @@ export function generateManifestJson(): string {
     version: packageJson.version,
     description:
       'Local-first vault to export and deduplicate your own LinkedIn Saved Posts. No servers. Not affiliated with LinkedIn.',
-    permissions: ['activeTab', 'scripting', 'storage', 'downloads'],
+    permissions: ['scripting', 'storage', 'downloads'],
+    content_security_policy: {
+      extension_pages: "script-src 'self'; object-src 'self'; base-uri 'self'; connect-src 'self';",
+    },
     host_permissions: ['https://www.linkedin.com/my-items/*'],
     icons: {
       '16': 'icons/icon16.png',
@@ -245,7 +249,6 @@ export function generateManifestJson(): string {
     content_scripts: [
       {
         matches: [
-          'https://www.linkedin.com/my-items/saved-posts*',
           'https://www.linkedin.com/my-items/*',
         ],
         js: ['content.js'],
@@ -1994,7 +1997,7 @@ var els = {
 };
 
 function escapeHtml(str) {
-  return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 function escapeCsvCell(val) {
@@ -3896,7 +3899,7 @@ els.postgresSqlPre.textContent = POSTGRES_SQL_TEXT;
 els.pythonSyncPre.textContent = PYTHON_SYNC_TEXT;
 
 function escapeHtml(str) {
-  return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 function safeHref(raw) {
@@ -4769,6 +4772,13 @@ export function getAllExtensionFiles(config: ExtensionConfig): ExtensionFile[] {
       description: 'Installation guide and active bundle configuration summary.',
       content: generateReadmeMd(config),
     },
+    ...Object.entries(EXTENSION_LICENSES).map(([path, content]): ExtensionFile => ({
+      path,
+      name: path,
+      language: 'markdown',
+      description: 'Third-party license notice for bundled assets.',
+      content,
+    })),
   ];
 }
 

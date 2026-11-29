@@ -35,7 +35,7 @@ const STEPS = [
 
 const PERMISSIONS = [
   {
-    permission: 'activeTab & scripting',
+    permission: 'scripting',
     scope: 'linkedin.com/my-items/saved-posts/*',
     purpose: 'Reads visible saved post cards on your active LinkedIn Saved Posts tab only when you click Scan.',
   },
