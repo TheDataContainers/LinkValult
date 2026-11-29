@@ -456,9 +456,32 @@ export async function checkDesign({ context, extensionId, popup, dash, root, sho
   assert(csvGuard[2].startsWith("'"), csvGuard[2]);
   assert.equal(csvGuard[3], 'plain');
   pass('generated CSV exports guard formula cells behind leading control characters');
+
+  // Regression: Memory Saver can discard the background Saved Posts tab before a Workbench scan.
+  await saved.close();
+  fullPage = '<!doctype html><html><head><meta charset="utf-8"></head><body><main><h1>Saved Posts</h1><ul>' +
+    '<li>' + card('Sleeping Tab Author', 'a7950000000000000001', 'A saved post in a tab that Chrome discarded to save memory.') + '</li></ul></main></body></html>';
+  // One unrelated post keeps the Workbench scan action visible.
+  await store({ linkvault_workbench_posts: [sample], linkvault_known_ids: [], linkvault_settings: { scrollDelayMs: 50, autoExpandSeeMore: false, incrementalSync: false, maxPosts: 0 } });
+  await dash.page.waitForFunction(() => runtimeConfig.scrollDelayMs === 50 && allPosts.length === 1);
+  const sleepy = await context.newPage();
+  await sleepy.goto('https://www.linkedin.com/my-items/saved-posts/');
+  await dash.page.bringToFront();
+  const discarded = await dash.page.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ url: 'https://www.linkedin.com/my-items/saved-posts*' });
+    return (await chrome.tabs.discard(tab.id)).discarded;
+  });
+  assert.equal(discarded, true, 'fixture tab is discarded before the scan');
+  await dash.page.click('#scanLinkedInBtn');
+  await dash.page.waitForFunction(() => document.getElementById('dashboardScanStatus').textContent === '1 posts scanned', null, { timeout: 20000 });
+  assert.equal(await dash.page.isVisible('#scanErrorPanel'), false);
+  await dash.page.waitForFunction(() => allPosts.length === 2);
+  assert.deepEqual((await read('linkvault_workbench_posts')).map(p => p.authorName).sort(), ['Sleeping Tab Author', 'Test Author']);
+  pass('Workbench scan reloads a discarded Saved Posts tab and scans it instead of failing on host access');
+
   fullPage = '';
   assert.deepEqual(errors, [], 'scan popup console and page errors');
   await scanPopup.close();
-  await saved.close();
+  await sleepy.close();
   await context.unroute('https://www.linkedin.com/**');
 }

@@ -2548,7 +2548,7 @@ if (openPrivacyBtn) {
 async function startPopupScan() {
   try {
     var tabs = await chrome.tabs.query({ url: 'https://www.linkedin.com/my-items/saved-posts*' });
-    var target = tabs.find(function (tab) { return tab.id === activeTabId; }) || tabs[0];
+    var target = tabs.find(function (tab) { return tab.id === activeTabId; }) || tabs.find(function (tab) { return !tab.discarded; }) || tabs[0];
     if (!target || !target.id) throw new Error('Open LinkedIn Saved Posts before retrying the scan.');
     activeTabId = target.id;
     els.scannerPanel.classList.remove('hidden');
@@ -4884,7 +4884,7 @@ async function startDashboardScan() {
   setActiveTab('workbench');
   try {
     var tabs = await chrome.tabs.query({ url: 'https://www.linkedin.com/my-items/saved-posts*' });
-    var targetTab = tabs && tabs[0];
+    var targetTab = tabs && (tabs.find(function (tab) { return !tab.discarded; }) || tabs[0]);
     if (!targetTab || !targetTab.id) {
       dashboardScan.fail(new Error('Open LinkedIn Saved Posts before retrying the scan.'));
       return;

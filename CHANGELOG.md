@@ -4,6 +4,9 @@ All notable changes to LinkVault are documented here. This project follows [Sema
 
 ## [Unreleased]
 
+### Fixed
+- Scanning no longer fails with "Cannot access contents of the page" when Chrome's Memory Saver has unloaded the Saved Posts tab. LinkVault reloads the tab and scans it.
+
 ### Changed
 - Extension popup is Scan-first: advanced export controls moved to the Vault.
 - Vault uses a single Export menu, plain summary line instead of KPI tiles, and simpler nav (Vault / Settings / Privacy / Guide). Database schema lives under Settings → Advanced.
