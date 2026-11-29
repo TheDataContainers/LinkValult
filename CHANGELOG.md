@@ -4,6 +4,11 @@ All notable changes to LinkVault are documented here. This project follows [Sema
 
 ## [Unreleased]
 
+### Changed
+- Extension popup is Scan-first: advanced export controls moved to the Vault.
+- Vault uses a single Export menu, plain summary line instead of KPI tiles, and simpler nav (Vault / Settings / Privacy / Guide). Database schema lives under Settings → Advanced.
+- Fresh visual system: light and dark themes (Auto / Light / Dark), ink-primary “ledger” chrome for Chrome Web Store–ready screenshots.
+
 ### Developer
 - Store screenshots are captured from the real extension UI with invented data, instead of hand-drawn images that listed removed permissions.
 - `npm run build:cws-assets` always rebuilds the extension first, so it can't package a stale build. It also writes a SHA-256 file.

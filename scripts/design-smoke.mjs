@@ -13,10 +13,14 @@ export async function checkDesign({ context, extensionId, popup, dash, root, sho
     mediaType: 'Text', mediaUrls: [], hashtags: [], savedAtLabel: '1w',
     extractedAt: '2026-11-27T00:00:00Z', notes: '', readingStatus: 'unread',
   };
-  await store({ linkvault_workbench_posts: [], linkvault_known_ids: [] });
+  await store({ linkvault_workbench_posts: [], linkvault_known_ids: [], linkvault_theme: 'light' });
   await popup.page.reload();
+  await dash.page.reload();
+  await popup.page.waitForFunction(() => document.documentElement.getAttribute('data-theme') === 'light');
+  await dash.page.waitForFunction(() => document.documentElement.getAttribute('data-theme') === 'light');
   await popup.page.waitForSelector('#offPageNotice', { state: 'visible' });
   await dash.page.waitForSelector('#emptyState', { state: 'visible' });
+  assert.equal(await dash.page.locator('[data-theme-choice="light"]').getAttribute('aria-pressed'), 'true');
   for (const id of ['vaultScorecard', 'vaultFilters', 'clearStorageBtn', 'vaultScanActions']) {
     assert.equal(await dash.page.isVisible('#' + id), false, id + ' is hidden in empty vault');
   }
@@ -26,8 +30,14 @@ export async function checkDesign({ context, extensionId, popup, dash, root, sho
     foreground: getComputedStyle(el).color,
     background: getComputedStyle(el).backgroundColor,
   }));
-  assert.equal(ctaContrast.foreground, 'rgb(255, 255, 255)', 'CTA text must not inherit the low-contrast link color');
-  assert.equal(ctaContrast.background, 'rgb(37, 99, 235)');
+  // Primary is ink (near-black in light / near-white in dark), not brand blue.
+  const bg = ctaContrast.background.replace(/\s/g, '');
+  const fg = ctaContrast.foreground.replace(/\s/g, '');
+  assert.ok(
+    (bg === 'rgb(18,20,26)' && fg === 'rgb(255,255,255)') ||
+    (bg === 'rgb(244,246,248)' && fg === 'rgb(12,14,18)'),
+    'CTA uses ink primary with contrasting label, got fg=' + ctaContrast.foreground + ' bg=' + ctaContrast.background,
+  );
   assert.equal(await popup.page.locator('#offPageNotice li').count(), 3);
   await screenshot(dash.page, 'dashboard-empty');
   await screenshot(popup.page, 'popup-empty');
@@ -40,6 +50,9 @@ export async function checkDesign({ context, extensionId, popup, dash, root, sho
   });
   await dash.page.waitForSelector('#postsTbody tr');
   assert.equal(await dash.page.isVisible('#vaultScorecard'), true);
+  assert.match(await dash.page.locator('#vaultSummaryLine').textContent(), /1 post/);
+  assert.equal(await dash.page.isVisible('#exportMenuBtn'), true);
+  assert.match(await dash.page.locator('#exportMenuBtn').textContent(), /Export/);
   await dash.page.fill('#searchInput', 'no matching post');
   await dash.page.waitForFunction(() => document.querySelectorAll('#postsTbody tr').length === 0);
   assert.equal(await dash.page.isVisible('#emptyState'), false, 'filtered-empty is not first run');
@@ -138,16 +151,9 @@ export async function checkDesign({ context, extensionId, popup, dash, root, sho
 
   await store({ linkvault_known_ids: ['checkpoint-1', 'checkpoint-2'] });
   await scanPopup.waitForFunction(() => knownIds.length === 2);
-  const reset = scanPopup.locator('#clearHistoryBtn');
-  await reset.click();
-  assert.equal((await read('linkvault_known_ids')).length, 2);
-  await screenshot(scanPopup, 'popup-reset-armed');
-  await scanPopup.waitForFunction(() => !document.getElementById('clearHistoryBtn').classList.contains('armed'), null, { timeout: 6000 });
-  await reset.click();
-  assert.equal((await read('linkvault_known_ids')).length, 2);
-  await reset.click();
-  await dash.page.waitForFunction(() => knownIds.length === 0);
-  pass('popup Reset preserves checkpoints until confirmed and disarms after four seconds');
+  assert.match(await scanPopup.locator('#knownHistoryLabel').textContent(), /posts in vault/);
+  await screenshot(scanPopup, 'popup-scan-ready');
+  pass('popup shows vault count and keeps scan controls primary');
 
   // Force a rejected injection to exercise the asynchronous start catch.
   await scanPopup.evaluate(() => {
@@ -177,7 +183,7 @@ export async function checkDesign({ context, extensionId, popup, dash, root, sho
   pass('an unresponsive scan request times out and releases the controls');
   await scanPopup.click('#retryScanBtn');
   await scanPopup.waitForFunction(() => document.getElementById('pageState').textContent === 'Complete');
-  assert.equal(await scanPopup.locator('#postCount').textContent(), '1');
+  assert.match(await scanPopup.locator('#scanProgress').textContent(), /1 post/);
   assert.equal(await scanPopup.isVisible('#scanErrorPanel'), false);
   await dash.page.waitForFunction(() => allPosts.length === 1);
   pass('popup injection failure releases controls; Retry scans a real DOM fixture and saves its post');
@@ -193,8 +199,11 @@ export async function checkDesign({ context, extensionId, popup, dash, root, sho
 
   html = fixtures[0].html;
   await saved.reload();
-  await store({ linkvault_known_ids: ['activity:7271001122334455667'] });
-  await scanPopup.check('#incrementalToggle');
+  await store({
+    linkvault_known_ids: ['activity:7271001122334455667'],
+    linkvault_settings: { scrollDelayMs: 50, autoExpandSeeMore: false, incrementalSync: true, earlyExitThreshold: 2, maxPosts: 0 },
+  });
+  await scanPopup.waitForFunction(() => runtimeConfig.incrementalSync === true);
   // Default threshold is 2. Repeat a known card so the extractor really early-exits.
   html += fixtures[0].html;
   await saved.reload();
@@ -203,8 +212,8 @@ export async function checkDesign({ context, extensionId, popup, dash, root, sho
   assert.equal(await scanPopup.isVisible('#scanErrorPanel'), false);
   pass('incremental early exit shows Up to date, not a layout error');
 
-  await scanPopup.uncheck('#incrementalToggle');
-  await scanPopup.evaluate(() => { runtimeConfig.scrollDelayMs = 1800; });
+  await store({ linkvault_settings: { scrollDelayMs: 1800, autoExpandSeeMore: false, incrementalSync: false, maxPosts: 0 } });
+  await scanPopup.waitForFunction(() => runtimeConfig.incrementalSync === false && runtimeConfig.scrollDelayMs === 1800);
   await scanPopup.click('#scanBtn');
   await scanPopup.waitForSelector('#stopBtn', { state: 'visible' });
   await saved.reload();

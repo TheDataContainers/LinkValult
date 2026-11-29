@@ -8,3 +8,8 @@ coverage/
 .DS_Store
 *.log
 .env*
+
+.impeccable/hook.cache.json
+.taste-skill/
+
+.impeccable/config.local.json

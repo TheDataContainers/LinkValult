@@ -226,7 +226,6 @@ if (chromium) {
     await dash.page.reload();
     await dash.page.waitForSelector('#postsTbody tr');
     await popup.page.evaluate(post => {
-      document.getElementById('exportPanel').classList.remove('hidden');
       renderPopupPreviewList([post]);
     }, malicious);
     for (const [name, view, selector] of [
