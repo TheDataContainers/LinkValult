@@ -1775,122 +1775,54 @@ ${sharedExtensionUtilsJs()}
 `;
 }
 
-export function generatePopupHtml(config: ExtensionConfig): string {
+export function generatePopupHtml(_config: ExtensionConfig): string {
   return `<!DOCTYPE html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>LinkVault Exporter</title>
+    <title>LinkVault</title>
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
     <div class="shell">
       <header class="topbar">
         <div class="brand">LinkVault</div>
-        <div class="topbar-actions">
-          <div id="pageState" class="state-label" role="status" aria-live="polite">Checking tab...</div>
-          <button id="openWorkbenchHeaderBtn" type="button" class="btn btn-secondary btn-compact">Full UI</button>
-        </div>
+        <div id="pageState" class="state-label" role="status" aria-live="polite">Checking tab...</div>
       </header>
 
       <main class="main">
         <section id="offPageNotice" class="panel notice hidden">
-          <h2 class="notice-title">Start your saved-post vault</h2>
+          <h2 class="notice-title">Start your vault</h2>
           <ol class="first-run-steps">
-            <li>Open your LinkedIn Saved Posts page.</li>
-            <li>Click the LinkVault icon, then Scan Saved Posts.</li>
-            <li>Open your vault to search, add notes, and export.</li>
+            <li>Open LinkedIn Saved Posts.</li>
+            <li>Click Scan.</li>
+            <li>Open your vault to search and export.</li>
           </ol>
           <div class="action-row">
-            <button id="openSavedBtn" class="btn btn-primary flex-1">
-              Open LinkedIn Saved Posts
-            </button>
+            <button id="openSavedBtn" class="btn btn-primary flex-1">Open Saved Posts</button>
           </div>
         </section>
 
         <section id="scannerPanel" class="panel">
-          <div class="metrics-row hidden">
-            <div class="metric">
-              <span class="metric-label">Extracted</span>
-              <span id="postCount" class="metric-value tabular">0</span>
-            </div>
-            <div class="metric">
-              <span class="metric-label">Already saved</span>
-              <span id="dupesCount" class="metric-value tabular">0</span>
-            </div>
-            <div class="metric">
-              <span class="metric-label">URL Resolved</span>
-              <span id="urlRateDisplay" class="metric-value tabular">--</span>
-            </div>
+          <p class="scan-lead">Add saved posts to your local vault. Export from the vault when you are ready.</p>
+          <div class="vault-meta tabular">
+            <span id="knownHistoryLabel">0 posts in vault</span>
           </div>
-
-          <div id="mediaMixLine" class="media-mix-line tabular hidden"></div>
-
-          <div class="controls-grid">
-            <label class="field">
-              <span>Export Format</span>
-              <select id="formatSelect">
-                <option value="csv" ${config.defaultFormat === 'csv' ? 'selected' : ''}>CSV (.csv)</option>
-                <option value="json" ${config.defaultFormat === 'json' ? 'selected' : ''}>JSON (.json)</option>
-                <option value="markdown" ${config.defaultFormat === 'markdown' ? 'selected' : ''}>Markdown (.md)</option>
-                <option value="notion-csv">Notion (.csv)</option>
-                <option value="obsidian">Obsidian (.zip)</option>
-              </select>
-            </label>
-
-            <label class="field">
-              <span>Post Limit</span>
-              <select id="limitSelect">
-                <option value="0" ${config.maxPosts === 0 ? 'selected' : ''}>All Saved Posts</option>
-                <option value="50" ${config.maxPosts === 50 ? 'selected' : ''}>Latest 50</option>
-                <option value="100" ${config.maxPosts === 100 ? 'selected' : ''}>Latest 100</option>
-                <option value="250" ${config.maxPosts === 250 ? 'selected' : ''}>Latest 250</option>
-              </select>
-            </label>
-          </div>
-
-          <div class="sync-row">
-            <label class="checkbox-row">
-              <input type="checkbox" id="incrementalToggle" ${config.incrementalSync ? 'checked' : ''} />
-              <span>Stop when posts are already saved</span>
-            </label>
-            <div class="checkpoint-meta">
-              <span id="knownHistoryLabel" class="tabular">0 posts in vault</span>
-              <button id="clearHistoryBtn" type="button" class="link-btn">Reset</button>
-            </div>
-          </div>
-
+          <div id="scanProgress" class="scan-progress tabular hidden" aria-live="polite"></div>
           <div class="action-row">
-            <button id="scanBtn" class="btn btn-primary flex-1">
-              Scan Saved Posts
-            </button>
-            <button id="stopBtn" class="btn btn-secondary hidden">
-              Stop
-            </button>
+            <button id="scanBtn" class="btn btn-primary flex-1">Scan Saved Posts</button>
+            <button id="stopBtn" class="btn btn-secondary hidden">Stop</button>
           </div>
         </section>
 
         ${scanErrorHtml()}
-        <section id="exportPanel" class="panel hidden">
-          <div class="export-header">
-            <span id="exportReadyText">Ready to export</span>
-          </div>
-          <div id="previewList" class="preview-list"></div>
-          <div class="action-row">
-            <button id="downloadBtn" class="btn btn-primary flex-1">
-              Download Export
-            </button>
-            <button id="copyBtn" class="btn btn-secondary">
-              Copy
-            </button>
-          </div>
-        </section>
+        <div id="previewList" class="preview-list visually-hidden" aria-hidden="true"></div>
       </main>
 
       <footer class="footer">
-        <button id="openPrivacyBtn" type="button" class="link-btn">0 Outbound Requests · Privacy</button>
-        <button id="openWorkbenchBtn" type="button" class="link-btn link-btn-strong">Open Saved Vault →</button>
+        <button id="openPrivacyBtn" type="button" class="link-btn">Privacy</button>
+        <button id="openWorkbenchBtn" type="button" class="btn btn-secondary btn-compact">Open Vault</button>
       </footer>
     </div>
     <script src="popup.js"></script>
@@ -1927,16 +1859,16 @@ body {
 .shell {
   display: flex;
   flex-direction: column;
-  min-height: 360px;
-  background: radial-gradient(420px 140px at 50% 0%, var(--color-accent-wash), transparent 70%), var(--color-canvas);
+  min-height: 320px;
+  background: var(--color-canvas);
 }
 
 .topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 16px;
-  background: var(--color-header);
+  padding: 14px 16px;
+  background: var(--color-surface);
   border-bottom: 1px solid var(--color-border);
 }
 
@@ -1978,50 +1910,39 @@ body {
   letter-spacing: -0.01em;
 }
 
-.notice-copy {
+.scan-lead {
   margin: 0 0 12px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--color-muted);
   line-height: 1.5;
 }
 
-.metrics-row {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-  padding-bottom: 10px;
-  margin-bottom: 10px;
-  border-bottom: 1px solid var(--color-border-soft);
+.vault-meta {
+  margin: 0 0 14px;
+  font-size: 12px;
+  color: var(--color-soft);
 }
 
-.metric {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.metric-label {
-  font-size: 11px;
-  color: var(--color-muted);
-}
-
-.metric-value {
-  font-family: var(--font-mono);
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
+.scan-progress {
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--color-input);
+  border: 1px solid var(--color-border-subtle);
+  font-size: 12px;
   color: var(--color-text);
 }
 
-.media-mix-line {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--color-muted);
-  padding: 6px 8px;
-  margin-bottom: 10px;
-  background: var(--color-input);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: 6px;
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .tabular {
@@ -2248,30 +2169,21 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 16px;
+  gap: 12px;
+  padding: 12px 16px;
   border-top: 1px solid var(--color-border);
   background: var(--color-surface);
   font-size: 11px;
   color: var(--color-muted);
 }
 
-.topbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
 .btn-compact {
-  padding: 4px 9px;
-  font-size: 11px;
-}
-
-.link-btn-strong {
-  font-weight: 600;
+  padding: 6px 12px;
+  font-size: 12px;
 }
 
 .hidden {
-  display: none;
+  display: none !important;
 }
 `;
 }
@@ -2307,24 +2219,13 @@ var els = {
   pageState: document.getElementById('pageState'),
   offPageNotice: document.getElementById('offPageNotice'),
   scannerPanel: document.getElementById('scannerPanel'),
-  exportPanel: document.getElementById('exportPanel'),
   openSavedBtn: document.getElementById('openSavedBtn'),
   openWorkbenchBtn: document.getElementById('openWorkbenchBtn'),
   scanBtn: document.getElementById('scanBtn'),
   stopBtn: document.getElementById('stopBtn'),
-  downloadBtn: document.getElementById('downloadBtn'),
-  copyBtn: document.getElementById('copyBtn'),
-  postCount: document.getElementById('postCount'),
-  dupesCount: document.getElementById('dupesCount'),
-  urlRateDisplay: document.getElementById('urlRateDisplay'),
-  mediaMixLine: document.getElementById('mediaMixLine'),
   previewList: document.getElementById('previewList'),
-  formatSelect: document.getElementById('formatSelect'),
-  limitSelect: document.getElementById('limitSelect'),
-  incrementalToggle: document.getElementById('incrementalToggle'),
   knownHistoryLabel: document.getElementById('knownHistoryLabel'),
-  clearHistoryBtn: document.getElementById('clearHistoryBtn'),
-  exportReadyText: document.getElementById('exportReadyText')
+  scanProgress: document.getElementById('scanProgress')
 };
 
 ${SHARED_UI_RUNTIME_SOURCE}
@@ -2483,44 +2384,26 @@ function renderPopupPreviewList(posts) {
   }).join('');
 }
 
-function updateMediaMix(breakdown) {
-  if (!els.mediaMixLine || !breakdown) return;
-  var parts = ['Video', 'Article', 'Document', 'Image', 'Text']
-    .filter(function (k) { return Number(breakdown[k] || 0) > 0; })
-    .map(function (k) { return Number(breakdown[k]) + ' ' + k; });
-  if (parts.length) {
-    els.mediaMixLine.textContent = parts.join(' · ');
-    els.mediaMixLine.classList.remove('hidden');
-  } else {
-    els.mediaMixLine.classList.add('hidden');
-  }
-}
-
-function updateScanCounts(count, skippedDuplicates, scanning, stoppedEarly, resolvedUrls, breakdown) {
-  document.querySelector('.metrics-row').classList.toggle('hidden', !count && !scanning);
-  els.postCount.textContent = String(count || 0);
-  els.dupesCount.textContent = String(skippedDuplicates || 0);
-  if (els.urlRateDisplay) {
-    els.urlRateDisplay.textContent = count > 0 ? Math.round(((resolvedUrls || 0) / count) * 100) + '%' : '--';
-  }
-  updateMediaMix(breakdown);
-
+function updateScanCounts(count, skippedDuplicates, scanning, stoppedEarly) {
   if (scanning) {
     els.pageState.textContent = 'Scanning...';
     els.scanBtn.disabled = true;
     els.stopBtn.classList.remove('hidden');
+    els.scanProgress.classList.remove('hidden');
+    var skipBit = skippedDuplicates ? ' · ' + skippedDuplicates + ' already saved' : '';
+    els.scanProgress.textContent = (count || 0) + (count === 1 ? ' post found' : ' posts found') + skipBit;
   } else {
     els.scanBtn.disabled = false;
     els.stopBtn.classList.add('hidden');
-  }
-
-  if (count > 0 && !scanning) {
-    els.exportPanel.classList.remove('hidden');
-    els.exportReadyText.textContent = stoppedEarly
-      ? count + (count === 1 ? ' new post' : ' new posts') + ' saved (stopped at already-saved posts)'
-      : count + ' posts ready (showing latest ' + Math.min(15, count) + ')';
-  } else if (count === 0 && !scanning) {
-    els.exportPanel.classList.add('hidden');
+    if (count > 0) {
+      els.scanProgress.classList.remove('hidden');
+      els.scanProgress.textContent = stoppedEarly
+        ? count + (count === 1 ? ' new post' : ' new posts') + ' saved · open vault to export'
+        : count + (count === 1 ? ' post' : ' posts') + ' saved · open vault to export';
+    } else {
+      els.scanProgress.classList.add('hidden');
+      els.scanProgress.textContent = '';
+    }
   }
 }
 
@@ -2536,7 +2419,7 @@ async function ensureContentScript(tabId) {
 var popupScan = createScanSession({
   busy: function () {
     document.getElementById('scanErrorPanel').classList.add('hidden');
-    updateScanCounts(0, 0, true, false, 0, null);
+    updateScanCounts(0, 0, true, false);
   },
   error: function (message) {
     els.scanBtn.disabled = false;
@@ -2546,14 +2429,14 @@ var popupScan = createScanSession({
     document.getElementById('scanErrorPanel').classList.remove('hidden');
   },
   progress: function (message) {
-    updateScanCounts(message.count, message.skippedDuplicates, true, false, message.resolvedUrls, message.mediaBreakdown);
+    updateScanCounts(message.count, message.skippedDuplicates, true, false);
   },
   results: function (res) {
     extractedPosts = res.posts;
     var stats = res.stats || {};
-    updateScanCounts(extractedPosts.length, stats.skippedDuplicates, false, stats.stoppedEarlyOnKnownPost,
-      extractedPosts.filter(function (p) { return Boolean(p.postUrl); }).length, stats.mediaBreakdown);
+    updateScanCounts(extractedPosts.length, stats.skippedDuplicates, false, stats.stoppedEarlyOnKnownPost);
     renderPopupPreviewList(extractedPosts);
+    refreshVaultLabel();
   },
   complete: function (message) {
     if (message.stoppedEarlyOnKnownPost) els.pageState.textContent = 'Up to date';
@@ -2572,14 +2455,11 @@ async function fetchFullResults() {
     if (res.stats && res.stats.error) throw new Error(res.stats.error);
     extractedPosts = res.posts;
     var stats = res.stats || {};
-    var resolved = extractedPosts.filter(function (p) { return Boolean(p.postUrl); }).length;
     updateScanCounts(
       extractedPosts.length,
       stats.skippedDuplicates || 0,
       Boolean(res.isScanning),
-      Boolean(stats.stoppedEarlyOnKnownPost),
-      resolved,
-      stats.mediaBreakdown
+      Boolean(stats.stoppedEarlyOnKnownPost)
     );
     renderPopupPreviewList(extractedPosts);
   }
@@ -2589,9 +2469,6 @@ async function initPopup() {
   chrome.storage.local.get(['linkvault_settings', 'linkvault_known_ids'], function (res) {
     if (res.linkvault_settings) {
       runtimeConfig = Object.assign({}, DEFAULT_CFG, res.linkvault_settings);
-      els.formatSelect.value = runtimeConfig.defaultFormat || 'csv';
-      els.limitSelect.value = String(runtimeConfig.maxPosts || 0);
-      els.incrementalToggle.checked = Boolean(runtimeConfig.incrementalSync);
     }
     if (Array.isArray(res.linkvault_known_ids)) {
       knownIds = res.linkvault_known_ids;
@@ -2619,24 +2496,10 @@ async function initPopup() {
   var ping = await ensureContentScript(activeTabId);
   if (ping && ping.isScanning) {
     popupScan.resume(activeTabId);
-    updateScanCounts(ping.count || 0, ping.skippedDuplicates || 0, true, false, ping.resolvedUrls || 0, ping.mediaBreakdown);
+    updateScanCounts(ping.count || 0, ping.skippedDuplicates || 0, true, false);
   } else {
     await fetchFullResults();
   }
-}
-
-if (els.previewList) {
-  els.previewList.addEventListener('click', async function (e) {
-    var btn = e.target.closest('button[data-url-idx]');
-    if (!btn) return;
-    var idx = Number(btn.getAttribute('data-url-idx'));
-    var post = extractedPosts[idx];
-    if (post && post.postUrl) {
-      await navigator.clipboard.writeText(post.postUrl);
-      btn.textContent = 'Copied';
-      setTimeout(function () { btn.textContent = 'Copy URL'; }, 1200);
-    }
-  });
 }
 
 els.openSavedBtn.addEventListener('click', function () {
@@ -2644,20 +2507,6 @@ els.openSavedBtn.addEventListener('click', function () {
   else chrome.tabs.create({ url: SAVED_POSTS_URL });
   window.close();
 });
-
-var openWorkbenchTopBtn = document.getElementById('openWorkbenchTopBtn');
-if (openWorkbenchTopBtn) {
-  openWorkbenchTopBtn.addEventListener('click', function () {
-    chrome.tabs.create({ url: chrome.runtime.getURL('dashboard.html') });
-  });
-}
-
-var openWorkbenchHeaderBtn = document.getElementById('openWorkbenchHeaderBtn');
-if (openWorkbenchHeaderBtn) {
-  openWorkbenchHeaderBtn.addEventListener('click', function () {
-    chrome.tabs.create({ url: chrome.runtime.getURL('dashboard.html') });
-  });
-}
 
 els.openWorkbenchBtn.addEventListener('click', function () {
   chrome.tabs.create({ url: chrome.runtime.getURL('dashboard.html') });
@@ -2670,12 +2519,6 @@ if (openPrivacyBtn) {
   });
 }
 
-els.clearHistoryBtn.addEventListener('click', function () {
-  if (!confirmDestructive(els.clearHistoryBtn, 'reset', knownIds.length, 'checkpoints')) return;
-  knownIds = [];
-  chrome.storage.local.set({ linkvault_known_ids: [] });
-});
-
 async function startPopupScan() {
   try {
     var tabs = await chrome.tabs.query({ url: 'https://www.linkedin.com/my-items/saved-posts*' });
@@ -2684,15 +2527,13 @@ async function startPopupScan() {
     activeTabId = target.id;
     els.scannerPanel.classList.remove('hidden');
     els.offPageNotice.classList.add('hidden');
-    var maxPosts = Number(els.limitSelect.value || 0);
-    var incrementalSync = Boolean(els.incrementalToggle.checked);
     extractedPosts = [];
     await popupScan.start(activeTabId, {
       scrollDelayMs: runtimeConfig.scrollDelayMs,
-      maxPosts: maxPosts,
+      maxPosts: runtimeConfig.maxPosts || 0,
       autoExpandSeeMore: runtimeConfig.autoExpandSeeMore,
       deduplicateByUrl: runtimeConfig.deduplicateByUrl,
-      incrementalSync: incrementalSync,
+      incrementalSync: Boolean(runtimeConfig.incrementalSync),
       earlyExitThreshold: runtimeConfig.earlyExitThreshold,
       knownIds: await getVaultKnownIds()
     });
@@ -2705,41 +2546,12 @@ els.stopBtn.addEventListener('click', async function () {
   await popupScan.stop();
 });
 
-els.downloadBtn.addEventListener('click', function () {
-  if (!extractedPosts.length) return;
-  var format = els.formatSelect.value;
-  if (format === 'obsidian') {
-    // Delegate fflate zip build + download to MV3 background worker so closing popup never aborts
-    chrome.runtime.sendMessage({
-      type: 'EXPORT_OBSIDIAN_ZIP',
-      posts: extractedPosts,
-      config: runtimeConfig
-    });
-    persistKnownCheckpoints(extractedPosts);
-    return;
-  }
-  var out = serializeOutput(extractedPosts, format);
-  var dateStamp = new Date().toISOString().slice(0, 10);
-  var filename = (runtimeConfig.filenamePrefix || 'linkedin-saved-posts') + out.suffix + '-' + dateStamp + '.' + out.ext;
-  var dataUrl = 'data:' + out.mime + ';charset=utf-8,' + encodeURIComponent(out.content);
-  chrome.downloads.download({ url: dataUrl, filename: filename, saveAs: true });
-  persistKnownCheckpoints(extractedPosts);
-});
-
-els.copyBtn.addEventListener('click', async function () {
-  if (!extractedPosts.length) return;
-  var format = els.formatSelect.value;
-  var out = serializeOutput(extractedPosts, format);
-  await navigator.clipboard.writeText(out.content);
-  persistKnownCheckpoints(extractedPosts);
-  els.copyBtn.textContent = 'Copied';
-  setTimeout(function () { els.copyBtn.textContent = 'Copy'; }, 1500);
-});
-
 chrome.storage.onChanged.addListener(function (changes, area) {
   if (area !== 'local') return;
+  if (changes.linkvault_settings && changes.linkvault_settings.newValue) {
+    runtimeConfig = Object.assign({}, DEFAULT_CFG, changes.linkvault_settings.newValue);
+  }
   if (changes.linkvault_known_ids) {
-    disarmDestructive();
     knownIds = Array.isArray(changes.linkvault_known_ids.newValue) ? changes.linkvault_known_ids.newValue : [];
   }
   if (changes.linkvault_workbench_posts) refreshVaultLabel();
@@ -2783,7 +2595,7 @@ export function generateDashboardHtml(): string {
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>LinkVault — Saved Vault &amp; Extension Settings</title>
+    <title>LinkVault</title>
     <link rel="stylesheet" href="dashboard.css" />
   </head>
   <body>
@@ -2805,29 +2617,26 @@ export function generateDashboardHtml(): string {
 
           <nav class="nav-list" aria-label="Primary navigation">
             <button type="button" class="nav-item active" data-tab="workbench">
-              <span class="nav-label">Saved Vault</span>
+              <span class="nav-label">Vault</span>
               <span id="navPostCount" class="nav-count tabular">0</span>
             </button>
             <button type="button" class="nav-item" data-tab="settings">
-              <span class="nav-label">Extension Settings</span>
-            </button>
-            <button type="button" class="nav-item" data-tab="sync">
-              <span class="nav-label">Sync &amp; Schema</span>
+              <span class="nav-label">Settings</span>
             </button>
             <button type="button" class="nav-item" data-tab="privacy">
-              <span class="nav-label">Privacy &amp; Data Safety</span>
+              <span class="nav-label">Privacy</span>
             </button>
             <button type="button" class="nav-item" data-tab="guide">
-              <span class="nav-label">How to Sync</span>
+              <span class="nav-label">Guide</span>
             </button>
           </nav>
         </div>
 
         <div class="sidebar-footer">
-          <div class="sidebar-footer-title">Extension Configuration</div>
-          <div id="sidebarConfigLine" class="tabular">Manifest V3 · CSV · 1800ms</div>
+          <div class="sidebar-footer-title">Local archive</div>
+          <div id="sidebarConfigLine" class="tabular">CSV · paced scroll</div>
           <div id="sidebarLimitLine" class="tabular">Limit: All posts</div>
-          <div id="sidebarKnownLine" class="tabular">0 known sync checkpoints</div>
+          <div id="sidebarKnownLine" class="tabular">0 posts tracked</div>
         </div>
       </aside>
 
@@ -2836,17 +2645,13 @@ export function generateDashboardHtml(): string {
           <div class="topbar-left">
             <button id="openSidebarBtn" type="button" class="icon-btn mobile-only" aria-label="Open navigation menu">☰</button>
             <div>
-              <h1 id="topbarTitle" class="topbar-title">Saved Vault</h1>
-              <p id="topbarSubtitle" class="topbar-subtitle">Search, triage, inspect canonical Post URLs, and export your synced LinkedIn archive.</p>
+              <h1 id="topbarTitle" class="topbar-title">Vault</h1>
+              <p id="topbarSubtitle" class="topbar-subtitle">Find posts and export them. Everything stays on this device.</p>
             </div>
           </div>
           <div id="vaultScanActions" class="topbar-actions btn-group">
-            <button id="scanLinkedInBtn" type="button" class="btn btn-primary">
-              Scan LinkedIn Tab
-            </button>
-            <a href="https://www.linkedin.com/my-items/saved-posts/" target="_blank" rel="noreferrer" class="btn btn-secondary">
-              Open Saved Posts
-            </a>
+            <button id="scanLinkedInBtn" type="button" class="btn btn-primary">Scan LinkedIn</button>
+            <a href="https://www.linkedin.com/my-items/saved-posts/" target="_blank" rel="noreferrer" class="btn btn-secondary">Saved Posts</a>
           </div>
         </header>
 
@@ -2860,37 +2665,19 @@ export function generateDashboardHtml(): string {
               <span id="writeErrorText">Chrome refused the last local save. Export what you have now, then try scanning again.</span>
               <button id="dismissWriteErrorBtn" type="button" class="btn btn-secondary">Dismiss</button>
             </div>
-            <!-- Quality Scorecard Strip -->
-            <div id="vaultScorecard" class="scorecard-grid hidden">
-              <div class="card score-tile">
-                <span class="score-label">Unique Posts</span>
-                <span id="scoreUniqueCount" class="score-value tabular">0</span>
-              </div>
-              <div class="card score-tile">
-                <span class="score-label">Post URL Resolved</span>
-                <span id="scoreUrlRate" class="score-value tabular">0%</span>
-              </div>
-              <div class="card score-tile">
-                <span class="score-label">Media Classification</span>
-                <span id="scoreMediaMix" class="score-sub tabular">No posts</span>
-              </div>
-              <div class="card score-tile">
-                <span class="score-label">Unread Queue</span>
-                <span id="scoreUnreadCount" class="score-value tabular">0</span>
-              </div>
+            <div id="vaultScorecard" class="vault-summary hidden">
+              <p id="vaultSummaryLine" class="vault-summary-line tabular">0 posts</p>
             </div>
 
             <div class="card toolbar-card">
               <div class="toolbar-top">
                 <div>
-                  <h2 class="section-heading">Saved Posts Workbench</h2>
-                  <p class="section-copy">
-                    Each post is saved once, even when you scan or import it again.
-                  </p>
+                  <h2 class="section-heading">Your posts</h2>
+                  <p class="section-copy">Search, note, and export. Duplicates from rescan stay as one row.</p>
                 </div>
                 <div class="btn-group">
                   <input id="importFileInput" type="file" accept=".json,.csv" class="hidden" />
-                  <button id="importFileBtn" type="button" class="btn btn-secondary">Import JSON / CSV</button>
+                  <button id="importFileBtn" type="button" class="btn btn-secondary">Import</button>
                   <button id="clearStorageBtn" type="button" class="btn btn-secondary hidden">Clear</button>
                 </div>
               </div>
@@ -2898,7 +2685,7 @@ export function generateDashboardHtml(): string {
 
               <div id="vaultFilters" class="toolbar-bottom hidden">
                 <div class="filter-left">
-                  <input id="searchInput" type="text" class="search-input" placeholder="Search author, URL, notes, #tag..." />
+                  <input id="searchInput" type="text" class="search-input" placeholder="Search author, notes, URL, #tag…" />
                   <div id="filterGroup" class="segmented">
                     <button type="button" class="seg-btn active" data-type="All">All</button>
                     <button type="button" class="seg-btn" data-type="Text">Text</button>
@@ -2907,38 +2694,41 @@ export function generateDashboardHtml(): string {
                     <button type="button" class="seg-btn" data-type="Video">Video</button>
                     <button type="button" class="seg-btn" data-type="Image">Image</button>
                   </div>
-                  <select id="topicSelect" class="compact-select" aria-label="Filter by Topic">
-                    <option value="All">All Topics</option>
+                  <select id="topicSelect" class="compact-select" aria-label="Filter by topic">
+                    <option value="All">All topics</option>
                   </select>
-                  <select id="statusSelect" class="compact-select" aria-label="Filter by Reading Status">
-                    <option value="All">All Statuses</option>
+                  <select id="statusSelect" class="compact-select" aria-label="Filter by reading status">
+                    <option value="All">All statuses</option>
                     <option value="unread">Unread</option>
                     <option value="reading">Reading</option>
                     <option value="archived">Archived</option>
-                    <option value="missing-url">Needs URL Review</option>
+                    <option value="missing-url">Needs URL</option>
                   </select>
                 </div>
-                <div class="btn-group">
-                  <button id="exportCsvBtn" type="button" class="btn btn-primary" disabled>Export CSV (0)</button>
-                  <button id="exportNotionBtn" type="button" class="btn btn-secondary" disabled>Notion (.csv)</button>
-                  <button id="exportObsidianBtn" type="button" class="btn btn-secondary" disabled>Obsidian (.zip)</button>
-                  <button id="exportAiBtn" type="button" class="btn btn-secondary" disabled>AI Context (.md)</button>
-                  <button id="exportRagBtn" type="button" class="btn btn-secondary" disabled>RAG (.jsonl)</button>
-                  <button id="exportJsonBtn" type="button" class="btn btn-secondary" disabled>JSON</button>
-                  <button id="exportMdBtn" type="button" class="btn btn-secondary" disabled>Markdown</button>
-                  <button id="copyMdBtn" type="button" class="btn btn-secondary" disabled>Copy MD</button>
+                <div class="export-menu" id="exportMenu">
+                  <button id="exportMenuBtn" type="button" class="btn btn-primary" disabled aria-haspopup="menu" aria-expanded="false">Export</button>
+                  <div id="exportMenuList" class="export-menu-list hidden" role="menu">
+                    <button type="button" class="export-menu-item" role="menuitem" data-format="csv">CSV spreadsheet</button>
+                    <button type="button" class="export-menu-item" role="menuitem" data-format="notion-csv">Notion CSV</button>
+                    <button type="button" class="export-menu-item" role="menuitem" data-format="obsidian">Obsidian ZIP</button>
+                    <button type="button" class="export-menu-item" role="menuitem" data-format="json">JSON</button>
+                    <button type="button" class="export-menu-item" role="menuitem" data-format="markdown">Markdown</button>
+                    <button type="button" class="export-menu-item" role="menuitem" data-format="ai-context">AI context Markdown</button>
+                    <button type="button" class="export-menu-item" role="menuitem" data-format="rag-jsonl">RAG JSONL</button>
+                    <button type="button" class="export-menu-item" role="menuitem" data-format="copy-md">Copy Markdown</button>
+                  </div>
                 </div>
               </div>
             </div>
 
             <div id="emptyState" class="card empty-card hidden">
-              <h2>Start your saved-post vault</h2>
+              <h2>Start your vault</h2>
               <ol class="first-run-steps">
-                <li>Open your LinkedIn Saved Posts page.</li>
-                <li>Click the LinkVault icon, then Scan Saved Posts.</li>
+                <li>Open LinkedIn Saved Posts.</li>
+                <li>Click the LinkVault icon, then Scan.</li>
                 <li>Return here to search, add notes, and export.</li>
               </ol>
-              <a href="https://www.linkedin.com/my-items/saved-posts/" target="_blank" rel="noreferrer" class="btn btn-primary">Open LinkedIn Saved Posts</a>
+              <a href="https://www.linkedin.com/my-items/saved-posts/" target="_blank" rel="noreferrer" class="btn btn-primary">Open Saved Posts</a>
             </div>
 
             <div id="workspaceGrid" class="workbench-grid hidden">
@@ -2962,7 +2752,7 @@ export function generateDashboardHtml(): string {
               </div>
 
               <aside id="detailCard" class="card detail-card">
-                <div class="detail-empty">Select a post row to inspect full text, Post URL, and local notes.</div>
+                <div class="detail-empty">Select a post to read it, open the link, or add a note.</div>
               </aside>
             </div>
           </section>
@@ -2972,59 +2762,57 @@ export function generateDashboardHtml(): string {
             <div class="card settings-card">
               <div class="settings-header">
                 <div>
-                  <h2 class="section-heading">Extension Scanner &amp; Export Configuration</h2>
-                  <p class="section-copy">
-                    Changes save directly to <span class="mono">chrome.storage.local</span> and apply immediately to your next scan.
-                  </p>
+                  <h2 class="section-heading">Scan and export</h2>
+                  <p class="section-copy">Saved on this device. Changes apply on the next scan.</p>
                 </div>
                 <span id="settingsSavedNote" class="saved-note hidden">Saved</span>
               </div>
 
               <div class="settings-section">
-                <label class="field-label">Default Export Format</label>
+                <label class="field-label">Default export format</label>
                 <div id="formatSegmented" class="segmented segmented-3">
-                  <button type="button" class="seg-btn" data-format="csv">CSV Spreadsheet</button>
-                  <button type="button" class="seg-btn" data-format="json">Structured JSON</button>
-                  <button type="button" class="seg-btn" data-format="markdown">Markdown Notes</button>
+                  <button type="button" class="seg-btn" data-format="csv">CSV</button>
+                  <button type="button" class="seg-btn" data-format="json">JSON</button>
+                  <button type="button" class="seg-btn" data-format="markdown">Markdown</button>
                 </div>
               </div>
 
               <div class="settings-grid">
                 <div class="settings-section">
                   <div class="field-row">
-                    <label for="cfgScrollDelay" class="field-label">Scroll Pagination Pacing</label>
+                    <label for="cfgScrollDelay" class="field-label">Scroll pace</label>
                     <span id="cfgScrollDelayVal" class="mono tabular">1800 ms</span>
                   </div>
                   <input id="cfgScrollDelay" type="range" min="1000" max="3500" step="100" class="range-input" />
-                  <p class="help-text">1600–2000ms recommended for multi-year backlogs.</p>
+                  <p class="help-text">Slower is gentler on long Saved Posts lists.</p>
                 </div>
 
                 <div class="settings-section">
-                  <label for="cfgMaxPosts" class="field-label">Default Post Cap</label>
+                  <label for="cfgMaxPosts" class="field-label">Post limit per scan</label>
                   <select id="cfgMaxPosts" class="text-input">
-                    <option value="0">Unlimited (Full multi-year backlog)</option>
-                    <option value="50">Latest 50 posts</option>
-                    <option value="100">Latest 100 posts</option>
-                    <option value="250">Latest 250 posts</option>
-                    <option value="500">Latest 500 posts</option>
+                    <option value="0">All saved posts</option>
+                    <option value="50">Latest 50</option>
+                    <option value="100">Latest 100</option>
+                    <option value="250">Latest 250</option>
+                    <option value="500">Latest 500</option>
                   </select>
                 </div>
               </div>
 
               <div class="settings-grid border-top">
                 <div class="checkbox-stack">
-                  <div class="field-label">Deduplication &amp; Incremental Sync</div>
+                  <div class="field-label">Scan behavior</div>
                   <label class="checkbox-item">
                     <input id="cfgDeduplicate" type="checkbox" />
-                    <span>4-layer deduplication (Activity ID, URL, URN &amp; Content Hash)</span>
+                    <span>Skip duplicates already in the vault</span>
                   </label>
                   <label class="checkbox-item">
                     <input id="cfgIncremental" type="checkbox" />
-                    <span>Incremental sync (stop top-down scan on known Post URL)</span>
+                    <span>Stop early when posts are already saved</span>
                   </label>
                   <label class="checkbox-item">
                     <input id="cfgAutoExpand" type="checkbox" />
-                    <span>Auto-click <span class="mono">“see more”</span> on truncated posts</span>
+                    <span>Expand truncated “see more” text</span>
                   </label>
                 </div>
 
@@ -3047,7 +2835,7 @@ export function generateDashboardHtml(): string {
               <div class="settings-section border-top">
                 <div class="field-row">
                   <span class="field-label">Export Schema Columns</span>
-                  <span class="help-text">Canonical Post URL &amp; Activity URN always included</span>
+                  <span class="help-text">Post URL and activity ID are always included</span>
                 </div>
                 <div class="meta-grid">
                   <label class="checkbox-item disabled"><input type="checkbox" checked disabled /><span>Post URL (Primary Key)</span></label>
@@ -3061,23 +2849,30 @@ export function generateDashboardHtml(): string {
 
               <div class="settings-section border-top checkpoint-bar">
                 <div>
-                  <div class="field-label">Incremental Sync Checkpoints</div>
-                  <p id="checkpointStatusText" class="help-text tabular">0 post URLs/URNs recorded as synced</p>
+                  <div class="field-label">Already-saved markers</div>
+                  <p id="checkpointStatusText" class="help-text tabular">0 posts tracked for early stop</p>
                 </div>
-                <button id="resetCheckpointsBtn" type="button" class="btn btn-secondary">Reset Sync Checkpoints</button>
+                <button id="resetCheckpointsBtn" type="button" class="btn btn-secondary">Reset markers</button>
+              </div>
+
+              <div class="settings-section border-top">
+                <div class="field-label">Advanced</div>
+                <p class="help-text">Database schema and ingestion helpers for power users.</p>
+                <button id="openAdvancedSyncBtn" type="button" class="btn btn-secondary">Open database schema</button>
               </div>
             </div>
           </section>
 
-          <!-- TAB 3: SYNC & SCHEMA -->
+          <!-- Advanced: schema (reachable from Settings, not primary nav) -->
           <section id="tab-sync" class="tab-panel hidden">
             <div class="stack-lg">
               <div class="card">
                 <div class="card-head">
                   <div>
-                    <h2 class="section-heading">Export Data Specification &amp; Primary Key Constraints</h2>
-                    <p class="section-copy">Guaranteed column schema emitted by LinkVault exports.</p>
+                    <h2 class="section-heading">Export schema</h2>
+                    <p class="section-copy">Columns LinkVault writes into CSV, JSON, and related exports.</p>
                   </div>
+                  <button id="backToSettingsBtn" type="button" class="btn btn-secondary">Back to Settings</button>
                 </div>
                 <div class="table-wrap">
                   <table>
@@ -3188,12 +2983,12 @@ export function generateDashboardHtml(): string {
           <!-- TAB 5: GUIDE -->
           <section id="tab-guide" class="tab-panel hidden">
             <div class="card settings-card">
-              <h2 class="section-heading">How LinkVault Syncs Your LinkedIn Saved Posts</h2>
+              <h2 class="section-heading">How to use LinkVault</h2>
               <ol class="guide-list">
-                <li><strong>Open Saved Posts:</strong> Navigate to <a href="https://www.linkedin.com/my-items/saved-posts/" target="_blank" rel="noreferrer">linkedin.com/my-items/saved-posts/</a> in Chrome.</li>
-                <li><strong>Scan via Toolbar Popup:</strong> Click the pinned LinkVault icon and press <strong>Scan Saved Posts</strong>. Posts stream through a single-writer background queue.</li>
-                <li><strong>Verify URLs &amp; Formats:</strong> Check the Quality Scorecard for <code>Post URL</code> resolution rate and clean <code>Video</code> / <code>Article</code> / <code>Document</code> / <code>Text</code> counts.</li>
-                <li><strong>Export to Second Brain or AI:</strong> Export CSV, Notion CSV, Obsidian Vault ZIP, AI Context Pack (.md), or RAG Chunks (.jsonl).</li>
+                <li><strong>Open Saved Posts</strong> at <a href="https://www.linkedin.com/my-items/saved-posts/" target="_blank" rel="noreferrer">linkedin.com/my-items/saved-posts/</a>.</li>
+                <li><strong>Scan</strong> from the LinkVault toolbar icon. Posts save locally as the scan runs.</li>
+                <li><strong>Review</strong> in Vault: search, filter, and add notes.</li>
+                <li><strong>Export</strong> with the Export menu (CSV, Notion, Obsidian, JSON, Markdown, and more).</li>
               </ol>
             </div>
           </section>
@@ -3233,7 +3028,7 @@ body {
 .app-shell {
   min-height: 100vh;
   display: flex;
-  background: radial-gradient(960px 320px at 60% 0%, var(--color-accent-subtle), transparent 68%), var(--color-canvas);
+  background: var(--color-canvas);
 }
 
 .mobile-backdrop {
@@ -3322,8 +3117,7 @@ body {
 }
 
 .nav-item.active {
-  background: var(--color-input);
-  border-color: var(--color-border);
+  background: var(--color-wash);
   color: var(--color-text);
   font-weight: 600;
 }
@@ -3361,8 +3155,7 @@ body {
   top: 0;
   z-index: 20;
   min-height: 64px;
-  background: var(--color-topbar);
-  backdrop-filter: blur(12px);
+  background: var(--color-canvas);
   border-bottom: 1px solid var(--color-border);
   padding: 10px 28px;
   display: flex;
@@ -3406,36 +3199,51 @@ body {
   overflow: hidden;
 }
 
-.scorecard-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 12px;
-  margin-bottom: 16px;
+.vault-summary {
+  margin: 0 0 14px;
+  padding: 0 2px;
 }
 
-.score-tile {
-  padding: 14px 16px;
+.vault-summary-line {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-soft);
+}
+
+.export-menu {
+  position: relative;
+}
+
+.export-menu-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  min-width: 200px;
+  padding: 6px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 10px;
+  z-index: 20;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
 }
 
-.score-label {
-  font-size: 11px;
-  color: var(--color-muted);
-}
-
-.score-value {
-  font-family: var(--font-mono);
-  font-size: 20px;
-  font-weight: 700;
+.export-menu-item {
+  border: none;
+  background: transparent;
   color: var(--color-text);
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 7px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  cursor: pointer;
 }
 
-.score-sub {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--color-soft);
+.export-menu-item:hover {
+  background: var(--color-hover);
 }
 
 .toolbar-card {
@@ -4131,8 +3939,7 @@ tbody tr.active {
   .workbench-grid,
   .settings-grid,
   .meta-grid,
-  .audit-stat-grid,
-  .scorecard-grid {
+  .audit-stat-grid {
     grid-template-columns: 1fr;
   }
 }
@@ -4202,11 +4009,11 @@ var activePostKey = null;
 var runtimeConfig = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
 
 var TAB_META = {
-  workbench: { title: 'Saved Vault', subtitle: 'Search, triage, inspect canonical Post URLs, and export your synced LinkedIn archive.' },
-  settings: { title: 'Extension Settings', subtitle: 'Configure scroll pacing, incremental sync, and export schema columns.' },
-  sync: { title: 'Sync & Schema', subtitle: 'Canonical Post URL uniqueness, PostgreSQL DDL, and ingestion helpers.' },
-  privacy: { title: 'Privacy & Data Safety', subtitle: 'Verify 0 outbound calls, inspect disk footprint, and manage local storage.' },
-  guide: { title: 'How to Sync', subtitle: 'Workflow for extracting and incrementally syncing multi-year saved feeds.' }
+  workbench: { title: 'Vault', subtitle: 'Find posts and export them. Everything stays on this device.' },
+  settings: { title: 'Settings', subtitle: 'Scan pace, limits, and default export format.' },
+  sync: { title: 'Database schema', subtitle: 'Advanced: SQL and Python helpers for your own database.' },
+  privacy: { title: 'Privacy', subtitle: 'Local storage audit, backup, and wipe.' },
+  guide: { title: 'Guide', subtitle: 'How to scan Saved Posts and keep your vault up to date.' }
 };
 
 var els = {
@@ -4222,10 +4029,7 @@ var els = {
   topbarTitle: document.getElementById('topbarTitle'),
   topbarSubtitle: document.getElementById('topbarSubtitle'),
   scanLinkedInBtn: document.getElementById('scanLinkedInBtn'),
-  scoreUniqueCount: document.getElementById('scoreUniqueCount'),
-  scoreUrlRate: document.getElementById('scoreUrlRate'),
-  scoreMediaMix: document.getElementById('scoreMediaMix'),
-  scoreUnreadCount: document.getElementById('scoreUnreadCount'),
+  vaultSummaryLine: document.getElementById('vaultSummaryLine'),
   searchInput: document.getElementById('searchInput'),
   filterGroup: document.getElementById('filterGroup'),
   topicSelect: document.getElementById('topicSelect'),
@@ -4236,14 +4040,8 @@ var els = {
   postsTbody: document.getElementById('postsTbody'),
   tableFooter: document.getElementById('tableFooter'),
   detailCard: document.getElementById('detailCard'),
-  exportCsvBtn: document.getElementById('exportCsvBtn'),
-  exportNotionBtn: document.getElementById('exportNotionBtn'),
-  exportObsidianBtn: document.getElementById('exportObsidianBtn'),
-  exportAiBtn: document.getElementById('exportAiBtn'),
-  exportRagBtn: document.getElementById('exportRagBtn'),
-  exportJsonBtn: document.getElementById('exportJsonBtn'),
-  exportMdBtn: document.getElementById('exportMdBtn'),
-  copyMdBtn: document.getElementById('copyMdBtn'),
+  exportMenuBtn: document.getElementById('exportMenuBtn'),
+  exportMenuList: document.getElementById('exportMenuList'),
   clearStorageBtn: document.getElementById('clearStorageBtn'),
   importFileBtn: document.getElementById('importFileBtn'),
   importFileInput: document.getElementById('importFileInput'),
@@ -4462,22 +4260,66 @@ function refreshTopicFilterOptions() {
 
 function updateScorecard() {
   var total = allPosts.length;
-  var resolved = allPosts.filter(function (p) { return Boolean(p.postUrl); }).length;
   var unread = allPosts.filter(function (p) { return (p.readingStatus || 'unread') === 'unread'; }).length;
-  var counts = { Video: 0, Article: 0, Document: 0, Image: 0, Text: 0 };
-  allPosts.forEach(function (p) { counts[p.mediaType] = (counts[p.mediaType] || 0) + 1; });
-  var mixParts = ['Video', 'Article', 'Document', 'Image', 'Text']
-    .filter(function (k) { return counts[k] > 0; })
-    .map(function (k) { return counts[k] + ' ' + k; });
-  if (els.scoreUniqueCount) els.scoreUniqueCount.textContent = String(total);
-  if (els.scoreUrlRate) els.scoreUrlRate.textContent = total > 0 ? Math.round((resolved / total) * 100) + '%' : '0%';
-  if (els.scoreMediaMix) els.scoreMediaMix.textContent = mixParts.length ? mixParts.join(' · ') : 'No posts';
-  if (els.scoreUnreadCount) els.scoreUnreadCount.textContent = String(unread);
+  var latest = '';
+  allPosts.forEach(function (p) {
+    if (p.extractedAt && (!latest || p.extractedAt > latest)) latest = p.extractedAt;
+  });
+  var latestLabel = latest ? new Date(latest).toLocaleString() : '';
+  var parts = [total + (total === 1 ? ' post' : ' posts')];
+  if (unread) parts.push(unread + ' unread');
+  if (latestLabel) parts.push('last added ' + latestLabel);
+  if (els.vaultSummaryLine) els.vaultSummaryLine.textContent = parts.join(' · ');
+}
+
+function closeExportMenu() {
+  if (!els.exportMenuList || !els.exportMenuBtn) return;
+  els.exportMenuList.classList.add('hidden');
+  els.exportMenuBtn.setAttribute('aria-expanded', 'false');
+}
+
+function openExportMenu() {
+  if (!els.exportMenuList || !els.exportMenuBtn || els.exportMenuBtn.disabled) return;
+  els.exportMenuList.classList.remove('hidden');
+  els.exportMenuBtn.setAttribute('aria-expanded', 'true');
+}
+
+function formatExportLabel(format) {
+  var map = {
+    csv: 'CSV',
+    'notion-csv': 'Notion CSV',
+    obsidian: 'Obsidian ZIP',
+    json: 'JSON',
+    markdown: 'Markdown',
+    'ai-context': 'AI context',
+    'rag-jsonl': 'RAG JSONL',
+    'copy-md': 'Copy Markdown'
+  };
+  return map[format] || 'Export';
+}
+
+function rememberedExportFormat() {
+  try {
+    return localStorage.getItem('linkvault_last_export_format') || runtimeConfig.defaultFormat || 'csv';
+  } catch (_err) {
+    return runtimeConfig.defaultFormat || 'csv';
+  }
+}
+
+function rememberExportFormat(format) {
+  try { localStorage.setItem('linkvault_last_export_format', format); } catch (_err) {}
+}
+
+function refreshExportMenuLabel(count) {
+  if (!els.exportMenuBtn) return;
+  var format = rememberedExportFormat();
+  var label = formatExportLabel(format === 'copy-md' ? 'markdown' : format);
+  els.exportMenuBtn.textContent = count ? ('Export ' + label + ' (' + count + ')') : ('Export ' + label);
 }
 
 function renderDetail(post) {
   if (!post) {
-    els.detailCard.innerHTML = '<div class="detail-empty">Select a post row to inspect full text, Post URL, and local notes.</div>';
+    els.detailCard.innerHTML = '<div class="detail-empty">Select a post to read it, open the link, or add a note.</div>';
     return;
   }
   var pKey = getCanonicalKey(post);
@@ -4485,8 +4327,8 @@ function renderDetail(post) {
   var safeAuthorUrl = safeHref(post.authorUrl);
   var openBtn = safePostUrl ? '<a href="' + escapeHtml(safePostUrl) + '" target="_blank" rel="noreferrer" class="detail-open-link">Open Post ↗</a>' : '';
   var authorLine = safeAuthorUrl ? '<p><strong>Author URL:</strong> <a href="' + escapeHtml(safeAuthorUrl) + '" target="_blank" rel="noreferrer">' + escapeHtml(safeAuthorUrl) + '</a></p>' : '';
-  var postLink = safePostUrl ? '<p><strong>Canonical Post URL:</strong> <a href="' + escapeHtml(safePostUrl) + '" target="_blank" rel="noreferrer">' + escapeHtml(safePostUrl) + '</a></p>' : '<p><strong>Post URL:</strong> Unresolved (matched by ' + escapeHtml(post.urn || post.contentHash) + ')</p>';
-  var urnLine = post.urn ? '<p><strong>Activity URN / Hash:</strong> ' + escapeHtml(post.urn) + '</p>' : '';
+  var postLink = safePostUrl ? '<p><strong>Post URL:</strong> <a href="' + escapeHtml(safePostUrl) + '" target="_blank" rel="noreferrer">' + escapeHtml(safePostUrl) + '</a></p>' : '<p><strong>Post URL:</strong> Missing (matched by ' + escapeHtml(post.urn || post.contentHash) + ')</p>';
+  var urnLine = post.urn ? '<p><strong>Activity ID:</strong> ' + escapeHtml(post.urn) + '</p>' : '';
 
   els.detailCard.innerHTML =
     '<div class="detail-header">' +
@@ -4505,8 +4347,8 @@ function renderDetail(post) {
     '</select>' +
     '</div>' +
     '<div>' +
-    '<label for="detailNotesInput" class="field-label">Personal Notes (Saved via Background Queue)</label>' +
-    '<textarea id="detailNotesInput" class="notes-textarea" data-post-key="' + escapeHtml(pKey) + '" placeholder="Add takeaways or follow-up actions...">' + escapeHtml(post.notes || '') + '</textarea>' +
+    '<label for="detailNotesInput" class="field-label">Notes</label>' +
+    '<textarea id="detailNotesInput" class="notes-textarea" data-post-key="' + escapeHtml(pKey) + '" placeholder="Add a note…">' + escapeHtml(post.notes || '') + '</textarea>' +
     '</div>' +
     '</div>' +
     '<div class="detail-links">' + authorLine + postLink + urnLine + '</div>';
@@ -4540,10 +4382,9 @@ function applyFilterAndRender() {
   els.workspaceGrid.classList.toggle('hidden', !hasAny);
 
   var exportSet = getExportSelection();
-  [els.exportCsvBtn, els.exportNotionBtn, els.exportObsidianBtn, els.exportAiBtn, els.exportRagBtn, els.exportJsonBtn, els.exportMdBtn, els.copyMdBtn].forEach(function (btn) {
-    if (btn) btn.disabled = !exportSet.length;
-  });
-  els.exportCsvBtn.textContent = 'Export CSV (' + exportSet.length + ')';
+  if (els.exportMenuBtn) els.exportMenuBtn.disabled = !exportSet.length;
+  if (!exportSet.length) closeExportMenu();
+  refreshExportMenuLabel(exportSet.length);
   updateSidebarSummary();
 
   if (!hasAny) {
@@ -4676,7 +4517,10 @@ function refreshPrivacyAudit() {
 
 function setActiveTab(tab) {
   activeTab = tab;
-  els.navItems.forEach(function (btn) { btn.classList.toggle('active', btn.getAttribute('data-tab') === tab); });
+  els.navItems.forEach(function (btn) {
+    var name = btn.getAttribute('data-tab');
+    btn.classList.toggle('active', name === tab || (tab === 'sync' && name === 'settings'));
+  });
   ['workbench', 'settings', 'sync', 'privacy', 'guide'].forEach(function (id) {
     var el = document.getElementById('tab-' + id);
     if (el) el.classList.toggle('hidden', id !== tab);
@@ -4691,10 +4535,10 @@ function setActiveTab(tab) {
 
 function updateSidebarSummary() {
   els.navPostCount.textContent = String(allPosts.length);
-  els.sidebarConfigLine.textContent = 'Manifest V3 · ' + String(runtimeConfig.defaultFormat || 'csv').toUpperCase() + ' · ' + (runtimeConfig.scrollDelayMs || 1800) + 'ms';
+  els.sidebarConfigLine.textContent = String(runtimeConfig.defaultFormat || 'csv').toUpperCase() + ' · ' + (runtimeConfig.scrollDelayMs || 1800) + 'ms scroll';
   els.sidebarLimitLine.textContent = 'Limit: ' + (!runtimeConfig.maxPosts ? 'All posts' : runtimeConfig.maxPosts + ' posts');
-  els.sidebarKnownLine.textContent = knownIds.length + ' known sync checkpoints';
-  els.checkpointStatusText.textContent = knownIds.length + ' post URLs/URNs recorded as synced';
+  els.sidebarKnownLine.textContent = allPosts.length + (allPosts.length === 1 ? ' post in vault' : ' posts in vault');
+  els.checkpointStatusText.textContent = knownIds.length + ' markers for early stop';
 }
 
 function syncSettingsForm() {
@@ -4798,20 +4642,41 @@ els.filterGroup.addEventListener('click', function (e) {
   applyFilterAndRender();
 });
 
-els.exportCsvBtn.addEventListener('click', function () { downloadOutput('csv'); });
-els.exportNotionBtn.addEventListener('click', function () { downloadOutput('notion-csv'); });
-els.exportObsidianBtn.addEventListener('click', function () { downloadOutput('obsidian'); });
-els.exportAiBtn.addEventListener('click', function () { downloadOutput('ai-context'); });
-els.exportRagBtn.addEventListener('click', function () { downloadOutput('rag-jsonl'); });
-els.exportJsonBtn.addEventListener('click', function () { downloadOutput('json'); });
-els.exportMdBtn.addEventListener('click', function () { downloadOutput('markdown'); });
-els.copyMdBtn.addEventListener('click', async function () {
-  var list = getExportSelection();
-  if (!list.length) return;
-  await navigator.clipboard.writeText(buildMarkdown(list));
-  els.copyMdBtn.textContent = 'Copied';
-  setTimeout(function () { els.copyMdBtn.textContent = 'Copy MD'; }, 1400);
-});
+if (els.exportMenuBtn) {
+  els.exportMenuBtn.addEventListener('click', function (e) {
+    e.stopPropagation();
+    if (els.exportMenuList.classList.contains('hidden')) openExportMenu();
+    else closeExportMenu();
+  });
+}
+if (els.exportMenuList) {
+  els.exportMenuList.addEventListener('click', async function (e) {
+    var item = e.target.closest('[data-format]');
+    if (!item) return;
+    var format = item.getAttribute('data-format');
+    rememberExportFormat(format);
+    closeExportMenu();
+    refreshExportMenuLabel(getExportSelection().length);
+    if (format === 'copy-md') {
+      var list = getExportSelection();
+      if (!list.length) return;
+      await navigator.clipboard.writeText(buildMarkdown(list));
+      els.exportMenuBtn.textContent = 'Copied Markdown';
+      setTimeout(function () { refreshExportMenuLabel(getExportSelection().length); }, 1400);
+      return;
+    }
+    downloadOutput(format);
+  });
+}
+document.addEventListener('click', function () { closeExportMenu(); });
+var openAdvancedSyncBtn = document.getElementById('openAdvancedSyncBtn');
+if (openAdvancedSyncBtn) {
+  openAdvancedSyncBtn.addEventListener('click', function () { setActiveTab('sync'); });
+}
+var backToSettingsBtn = document.getElementById('backToSettingsBtn');
+if (backToSettingsBtn) {
+  backToSettingsBtn.addEventListener('click', function () { setActiveTab('settings'); });
+}
 
 els.clearStorageBtn.addEventListener('click', function () {
   if (!confirmDestructive(els.clearStorageBtn, 'clear', allPosts.length, 'posts')) return;
@@ -5199,7 +5064,7 @@ export function getAllExtensionFiles(config: ExtensionConfig): ExtensionFile[] {
       path: 'dashboard.html',
       name: 'dashboard.html',
       language: 'html',
-      description: 'Full-tab Saved Vault with Quality Scorecard, Topic/Status filters, Notes, and Privacy Audit.',
+      description: 'Full-tab Vault with search, filters, notes, export menu, and privacy audit.',
       content: generateDashboardHtml(),
     },
     {
