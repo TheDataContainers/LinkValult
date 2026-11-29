@@ -2,6 +2,20 @@
 
 All notable changes to LinkVault are documented here. This project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Developer
+- Store screenshots are captured from the real extension UI with invented data, instead of hand-drawn images that listed removed permissions.
+- `npm run build:cws-assets` always rebuilds the extension first, so it can't package a stale build. It also writes a SHA-256 file.
+- `npm run check` verifies that the upload ZIP matches the fresh build, the checksum, the store image formats, and the exact permission set.
+- The extension package includes the project's MIT license.
+- CI also runs the production build and `npm audit`, and uploads the store assets.
+- Added `SECURITY.md`, `CODE_OF_CONDUCT.md`, `AGENTS.md`, a release checklist, a PR template, and bug and feature issue templates. Removed the stale `bun.lock`.
+
+### Docs
+- The privacy policy discloses local storage without encryption at rest and adds a Limited Use statement.
+- The store guide's data disclosures now follow Google's policy that data handled only on the device must still be declared.
+
 ## [2.1.0] - 2026-11-28
 
 Version 2.1.0 follows the earlier 2.0.0 build, so Chrome treats this release as an upgrade.

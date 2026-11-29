@@ -94,6 +94,7 @@ function renderIconPng(size: number): Buffer {
 fs.rmSync(OUT_DIR, { recursive: true, force: true });
 fs.mkdirSync(path.join(OUT_DIR, 'icons'), { recursive: true });
 fs.mkdirSync(path.join(OUT_DIR, 'fonts'), { recursive: true });
+fs.copyFileSync(path.resolve('LICENSE'), path.join(OUT_DIR, 'LICENSE'));
 
 const files = getAllExtensionFiles(DEFAULT_EXTENSION_CONFIG);
 for (const file of files) {

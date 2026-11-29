@@ -1,45 +1,55 @@
-# Chrome Web Store Submission Guide
+# Chrome Web Store submission guide
 
-This document contains ready-to-use metadata, Single Purpose and permission justifications, and pre-submission checks for submitting **LinkVault** to the Chrome Web Store Developer Dashboard.
+Ready-to-use listing copy, privacy answers, and permission justifications for submitting **LinkVault** in the Chrome Web Store Developer Dashboard. Follow [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) first; this guide does not replace it.
 
-## 1. Store Listing Copy
+## 1. Store listing
 
-- **Extension Name (Manifest `name`)**: `LinkVault — Saved Posts Exporter`
-- **Short Summary (≤ 132 chars)**: `Local-first tool to export and deduplicate your saved LinkedIn posts to CSV, JSON, or Markdown. Not affiliated with LinkedIn.`
+- **Name (manifest `name`)**: `LinkVault — Saved Posts Exporter`
+- **Summary (≤ 132 chars)**: `Local-first tool to export and deduplicate your saved LinkedIn posts to CSV, JSON, or Markdown. Not affiliated with LinkedIn.`
 - **Category**: Productivity
-- **Privacy Policy URL**: `https://raw.githubusercontent.com/TheDataContainers/LinkValult/main/PRIVACY.md` (the repository must be public for reviewers to open it).
+- **Privacy policy URL**: `https://github.com/TheDataContainers/LinkValult/blob/main/PRIVACY.md`. It must open without signing in, so the repository has to be public (or the policy hosted elsewhere) before you submit. Check it in a private window.
+- **Description**: describe it as a personal, user-triggered backup of the user's own saved posts. Keep the non-affiliation sentence.
 
-## 2. Single Purpose Description (Privacy Practices Tab)
+## 2. Single purpose (Privacy practices tab)
 
-> LinkVault has a single purpose: allowing a user, upon explicit click, to locally extract, deduplicate, and export their own LinkedIn Saved Posts (`https://www.linkedin.com/my-items/saved-posts/`) to CSV, JSON, Markdown, Obsidian, or Notion files on their device.
+> LinkVault has a single purpose: when the user clicks Scan, it locally extracts, deduplicates, and exports the user's own LinkedIn saved posts (`https://www.linkedin.com/my-items/saved-posts/`) to CSV, JSON, Markdown, Obsidian, or Notion files on their device.
 
-## 3. Permission Justifications
+## 3. Permission justifications
 
-Copy these explanations into the Chrome Web Store **Privacy Practices** justification fields:
+- **`scripting`**: injects the bundled reading script into an already-open Saved Posts tab when the user clicks Scan and the content script is not yet attached.
+- **`storage`**: keeps saved posts, the user's notes and reading status, and export settings in `chrome.storage.local` on the device so scans persist if the popup closes. Users can inspect or wipe it in **Privacy & Data Safety**.
+- **`downloads`**: saves exports the user requests (`.csv`, `.json`, `.md`, `.zip`) via `chrome.downloads.download`.
+- **Host permission `https://www.linkedin.com/my-items/*`**: limited to LinkedIn's saved-items pages so the script can read visible saved-post cards in the user's own tab. No other site or LinkedIn section is requested.
 
-- **`scripting`**: Required to inject `content.js` on demand if the user opens the popup or clicks **Scan LinkedIn Tab** on an already-open LinkedIn Saved Posts tab before the content script was attached.
-- **`storage`**: Required to store user export settings, canonical URL/URN incremental-sync checkpoints, and extracted saved posts locally in `chrome.storage.local` so scans persist even if the popup closes. Users can inspect byte usage or wipe all local storage inside the built-in **Privacy & Data Safety** tab.
-- **`downloads`**: Required to save user-exported `.csv`, `.json`, `.md`, and `.zip` (Obsidian Vault) files directly to the user's Downloads folder via `chrome.downloads.download`.
-- **Host Permission (`https://www.linkedin.com/my-items/*`)**: Strictly scoped to LinkedIn's saved-items pages (`/my-items/*`)—not site-wide—so LinkVault can extract visible saved post cards locally inside the user's authenticated browser tab without touching any other LinkedIn pages or external websites.
+`npm run check` fails if the manifest asks for anything beyond these.
 
-## 4. Data Usage Disclosures (CWS Privacy Tab)
+## 4. Data usage disclosures
 
-- Does your extension collect user data? **No** (mark all data-collection checkboxes unchecked; LinkVault does not transmit any data off-device).
-- Remote Code: **No, I am not using Remote code** (all JS/CSS is bundled inside the unpacked extension package).
+Google requires disclosure of user data an extension *handles*, even when it only stays on the device ([User Data FAQ, Q3 and Q14](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq)). Do **not** answer "no data collected".
 
-## 5. Required Store Assets Checklist
+- **Website content**: check it. LinkVault stores saved-post text, links, and media type.
+- **Personally identifiable information**: check it. Posts include authors' names, headlines, and profile URLs.
+- Leave the other categories unchecked (no authentication data, health, financial, location, personal communications, or web history beyond saved-items pages).
+- **Limited use certifications**: certify all three. Data is used only for the local archive and export features, is not sold or transferred, and is not used for advertising or creditworthiness. `PRIVACY.md` section 7 carries the matching Limited Use statement.
+- **Remote code**: "No, I am not using remote code". All JS, CSS, fonts, and libraries are bundled.
 
-Run `npm run build:extension && npm run build:cws-assets` to generate the upload package and store PNGs inside `cws-assets/`:
-- [x] Upload ZIP: `cws-assets/linkvault-cws-upload.zip`
-- [x] Store icon (`128x128` PNG with `16px` transparent safe margin): `cws-assets/store-icon-128.png`
-- [x] Screenshots (`1280x800` 24-bit opaque PNG): `cws-assets/screenshot-1-workbench-1280x800.png` and `cws-assets/screenshot-2-privacy-1280x800.png`
-- [x] Small promo tile (`440x280` 24-bit opaque PNG): `cws-assets/small-promo-440x280.png`
-- [x] Marquee promo tile (`1400x560` 24-bit opaque PNG): `cws-assets/marquee-1400x560.png`
-- [ ] Public, no-login Privacy Policy URL. The chosen raw GitHub URL currently returns 404 because this repository is private. Host the policy publicly (or explicitly approve making the repository public) before submitting.
+The listing, privacy policy, and dashboard answers must agree with what the extension does. A mismatch is a policy violation. This guide is not legal advice.
 
-## 6. Policy & Platform Risk Note (Important)
+## 5. Store assets
 
-LinkVault complies technically with **Manifest V3** requirements (no remote code, least-privilege `host_permissions` scoped to `/my-items/*`, zero external telemetry, user-initiated execution). However, automated extraction from LinkedIn exists in a sensitive policy area under LinkedIn's User Agreement, and Chrome Web Store reviewers occasionally apply extra scrutiny to extensions interacting with LinkedIn. To minimize review friction:
-- Keep scraping strictly **user-triggered** (never auto-run on page load or in background alarms).
-- Keep conservative scroll pacing (`1600ms–2000ms`) enabled by default.
-- Frame the store listing clearly as **personal archive / local backup of the user's own saved bookmarks**, and maintain the non-affiliation disclaimer in both the listing and `manifest.json` (the manifest description ends with "Not affiliated with LinkedIn.").
+`npm run build:cws-assets` rebuilds the extension and writes everything to `cws-assets/`:
+
+- `linkvault-cws-upload.zip` and `linkvault-cws-upload.zip.sha256`. The ZIP is byte-for-byte the fresh `extension-dist/`, including the MIT, OFL, and fflate licenses.
+- `store-icon-128.png`: 128x128 RGBA with a 16 px transparent margin. The same file ships as `icons/icon128.png`.
+- `screenshot-1-workbench-1280x800.png` and `screenshot-2-privacy-1280x800.png`: captured from the real extension UI in a throwaway Chromium profile with invented posts. Never replace them with captures of a real account.
+- `small-promo-440x280.png` and `marquee-1400x560.png`: optional promo tiles.
+
+`npm run check` verifies sizes, color formats, the checksum, and that the ZIP matches the build.
+
+## 6. Policy and platform risk
+
+LinkVault meets the technical Manifest V3 rules (no remote code, narrow host access, no telemetry, user-triggered scans). Automated reading of LinkedIn is still sensitive under LinkedIn's User Agreement, and reviewers may look more closely. To reduce friction:
+
+- Keep scanning user-triggered. Never run on page load or from background alarms.
+- Keep conservative scroll pacing (1600–2000 ms) as the default.
+- Present the listing as a personal backup of the user's own bookmarks and keep the non-affiliation line in the listing and the manifest.

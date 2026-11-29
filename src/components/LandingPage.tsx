@@ -118,7 +118,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   intent          TEXT,
   reading_status  TEXT NOT NULL DEFAULT 'unread',
   notes           TEXT,
-  extracted_at    TIMESTAMPTZ NOT NULL
+  extracted_at    TIMESTAMPTZ NOT NULL,
+  synced_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 INSERT INTO saved_posts (

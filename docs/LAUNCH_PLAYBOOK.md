@@ -1,74 +1,64 @@
-# LinkVault Launch Playbook (Chrome Web Store, GitHub & Product Hunt)
+# LinkVault launch playbook
 
-This playbook sequences launching **LinkVault** as a free, open-source, privacy-verifiable Chrome extension and web workbench.
+Order of operations for launching LinkVault as a free, open-source Chrome extension. Each step that changes something public needs the maintainer's explicit go-ahead.
 
----
+## Phase 1: Release candidate
 
-## Phase 1: Pre-Launch Packaging & Verification
-
-1. **Build the unpacked extension & Chrome Web Store kit**:
+1. Complete [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) on the exact commit you plan to ship.
+2. Build the store kit:
    ```bash
-   npm install
-   npm run build:extension
+   npm ci
+   npx playwright install chromium
+   npm run check
    npm run build:cws-assets
    ```
-   - `extension-dist/` contains the tested unpacked extension.
-   - `cws-assets/` contains:
-     - `linkvault-cws-upload.zip` (upload directly to the Chrome Web Store Developer Dashboard)
-     - `store-icon-128.png` (`128x128` PNG with `16px` safe transparent margin)
-     - `small-promo-440x280.png` (`440x280` 24-bit opaque PNG)
-     - `marquee-1400x560.png` (`1400x560` 24-bit opaque PNG)
-     - `screenshot-1-workbench-1280x800.png` & `screenshot-2-privacy-1280x800.png`
-2. **Deploy the Public Landing & Privacy Page**:
-   - Deploy the Vite build (`npm run build` -> `dist/`) to Vercel, Netlify, or Cloudflare Pages.
-   - Use `https://<your-domain>/#privacy` as both your **Website** and **Privacy Policy URL** inside the Chrome Web Store Developer Dashboard.
+   `cws-assets/` then contains the upload ZIP, its SHA-256 file, the store icon, real-UI screenshots, and promo tiles. See [CHROME_WEB_STORE.md](CHROME_WEB_STORE.md).
 
----
+## Phase 2: Make the repository public
 
-## Phase 2: Chrome Web Store Submission
+1. Re-run the history secret scan (`gitleaks git . --log-opts=--all --redact`) and review open issues, PRs, and Actions logs for private data.
+2. Enable GitHub private vulnerability reporting (Settings → Security), Dependabot alerts, and secret scanning.
+3. Change visibility to public.
+4. Confirm `https://github.com/TheDataContainers/LinkValult/blob/main/PRIVACY.md` opens in a private window.
+5. Add topics: `chrome-extension`, `manifest-v3`, `obsidian`, `notion`, `linkedin`, `local-first`, `knowledge-management`.
 
-1. Register a Chrome Web Store Developer account ($5 one-time fee).
-2. Upload `cws-assets/linkvault-cws-upload.zip`.
-3. Paste the Single Purpose statement, Privacy Practices answers (`Zero data collected`, `No remote code`), and permission justifications from `docs/CHROME_WEB_STORE.md`.
-4. Upload `store-icon-128.png`, `small-promo-440x280.png`, and the `1280x800` screenshots (you can also capture live browser screenshots of your own `dashboard.html` workbench with real non-sensitive posts).
-5. Submit for review (typical review: 2–5 business days).
+## Phase 3: GitHub release
 
----
+1. Confirm the tag points at the reviewed commit and the ZIP's manifest version matches it.
+2. Attach the ZIP and its `.sha256` file, then download them again from GitHub and verify the checksum.
+3. Publish the release. Never move or reuse a published tag; ship a new patch version instead.
 
-## Phase 3: GitHub Open-Source Release (`v2.1.0`)
+## Phase 4: Chrome Web Store
 
-1. Push the repository to GitHub with `README.md`, `LICENSE` (MIT), `PRIVACY.md`, `CONTRIBUTING.md`, and `.github/ISSUE_TEMPLATE/dom-selector-broken.md`.
-2. Tag and publish a GitHub Release (`v2.1.0`) attaching `cws-assets/linkvault-cws-upload.zip` so developer users can inspect and sideload it directly from Releases.
-3. Add repository topics: `chrome-extension`, `manifest-v3`, `obsidian`, `notion`, `linkedin`, `local-first`, `knowledge-management`.
+1. Register a developer account (one-time fee) and verify the publisher email.
+2. Upload `linkvault-cws-upload.zip`.
+3. Fill in the listing, single purpose, permission justifications, and data disclosures from [CHROME_WEB_STORE.md](CHROME_WEB_STORE.md).
+4. Upload the store icon, screenshots, and optional promo tiles.
+5. Submit for review. Review times vary.
 
----
+## Phase 5: Announce (after store approval)
 
-## Phase 4: Product Hunt & Creator Launch Day
-
-### Product Hunt Listing Copy
+### Product Hunt
 - **Name**: `LinkVault`
 - **Tagline (≤ 60 chars)**: `Local-first backup for LinkedIn saved posts → Obsidian & Notion`
-- **Topics**: `Chrome Extensions`, `Productivity`, `Open Source`, `Privacy`
-- **First Maker Comment (Template)**:
-  > Hey Product Hunt! I built LinkVault because I had years of saved LinkedIn posts trapped in an infinite scroll feed, and I didn't want to hand my session cookies or browsing history to a cloud scraper.
+- **Topics**: Chrome Extensions, Productivity, Open Source, Privacy
+- **Maker comment (template)**:
+  > I built LinkVault because years of saved LinkedIn posts were trapped in an endless feed, and I didn't want to hand my session to a cloud scraper.
   >
-  > LinkVault is an open-source Manifest V3 extension that runs 100% inside your browser:
-  > - Incremental top-down sync with canonical URL + Activity URN deduplication
-  > - One-click exports to Obsidian Vault (`.zip`), Notion Database (`.csv`), Markdown, JSON, and PostgreSQL SQL
-  > - Built-in **Privacy & Data Safety** tab where you can inspect exact local storage bytes and wipe everything anytime.
+  > It's an open-source Manifest V3 extension that runs entirely in your browser:
+  > - Repeat scans skip posts you already have, using LinkedIn's activity ID
+  > - Exports to Obsidian (`.zip`), Notion (`.csv`), Markdown, JSON, and SQL
+  > - A Privacy & Data Safety tab to inspect local storage and wipe it anytime
   >
-  > Zero servers, zero telemetry, MIT licensed. Would love your feedback!
+  > No servers, no telemetry, MIT licensed. Feedback welcome!
 
-### LinkedIn / X Launch Post Outline
-1. **Hook**: "Years of saved LinkedIn posts are basically write-only unless you own the data locally."
-2. **Trust angle**: Highlight scoped `linkedin.com/my-items/*` access, 0 external API calls, and live local storage inspection inside the extension.
-3. **Workflow payoff**: Show a 20-second screen recording going from `Saved Posts -> Scan -> Obsidian Vault / Notion Database`.
-4. **CTA**: Link to the Chrome Web Store listing + GitHub repo.
+### LinkedIn / X post outline
+1. **Hook**: saved posts are write-only unless you own a local copy.
+2. **Trust**: access limited to `linkedin.com/my-items/*`, no external calls, inspectable local storage.
+3. **Payoff**: a short recording of Saved Posts → Scan → Obsidian or Notion.
+4. **Call to action**: store listing and GitHub repository.
 
----
+## Phase 6: First month
 
-## Phase 5: Post-Launch Maintenance Cadence (Weeks 1–4)
-
-- **Week 1**: Triage any DOM selector drift reported via the GitHub DOM issue template (`content.js` / `exporters.ts`).
-- **Week 2**: Add optional user-requested export columns or Obsidian folder grouping (by month or primary tag).
-- **Week 3–4**: Publish a changelog release (`v1.4.0`) summarizing community fixes and store feedback.
+- Triage layout-change reports from the DOM selector issue template and update `content.js` and `exporters.ts` together.
+- Ship fixes as patch releases (`2.1.x`), each with a changelog entry and the full release checklist.

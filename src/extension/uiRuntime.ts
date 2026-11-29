@@ -56,6 +56,7 @@ function createScanSession(ui) {
     var ticket = generation;
     try {
       if (message.error) throw new Error(message.error);
+      if (message.writeError) throw new Error(message.writeError);
       var res = await bounded(chrome.tabs.sendMessage(tabId, { type: 'GET_RESULTS' }));
       if (ticket !== generation) return;
       if (!res || !Array.isArray(res.posts)) throw new Error('Could not read the scan results. Retry the scan.');
