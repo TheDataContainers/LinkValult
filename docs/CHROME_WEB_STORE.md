@@ -35,7 +35,7 @@ Run `npm run build:extension && npm run build:cws-assets` to generate the upload
 - [x] Screenshots (`1280x800` 24-bit opaque PNG): `cws-assets/screenshot-1-workbench-1280x800.png` and `cws-assets/screenshot-2-privacy-1280x800.png`
 - [x] Small promo tile (`440x280` 24-bit opaque PNG): `cws-assets/small-promo-440x280.png`
 - [x] Marquee promo tile (`1400x560` 24-bit opaque PNG): `cws-assets/marquee-1400x560.png`
-- [x] Privacy Policy link: `PRIVACY.md` on GitHub (confirm the repository is public before submitting)
+- [ ] Public, no-login Privacy Policy URL. The chosen raw GitHub URL currently returns 404 because this repository is private. Host the policy publicly (or explicitly approve making the repository public) before submitting.
 
 ## 6. Policy & Platform Risk Note (Important)
 

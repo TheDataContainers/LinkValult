@@ -3,6 +3,17 @@ import { EXTENSION_FONT_ASSETS, FFLATE_UMD_SOURCE } from './bundledAssets';
 import { ExtensionConfig, ExtensionFile } from './types';
 import packageJson from '../../package.json';
 import { EXTENSION_LICENSES } from './licenses';
+import { SHARED_UI_RUNTIME_SOURCE } from './uiRuntime';
+import { EXTENSION_THEME_CSS } from './theme';
+
+function scanErrorHtml(): string {
+  return `<section id="scanErrorPanel" class="scan-error hidden" role="alert">
+    <strong>Scan needs attention</strong>
+    <p id="scanErrorText"></p>
+    <button id="retryScanBtn" type="button" class="btn btn-secondary">Retry</button>
+    <a href="https://github.com/TheDataContainers/LinkValult/issues/new?template=dom-selector-broken.md" target="_blank" rel="noreferrer">Report a layout change</a>
+  </section>`;
+}
 
 function sharedExtensionUtilsJs(): string {
   return `
@@ -1274,6 +1285,7 @@ ${sharedExtensionUtilsJs()}
     var mediaBreakdown = { Text: 0, Article: 0, Document: 0, Video: 0, Image: 0 };
     var stoppedEarlyOnKnownPost = false;
     var stoppedAtUrl = '';
+    var extractionError = '';
 
     try {
       while (!shouldStop && !stoppedEarlyOnKnownPost && idleCycles < 3) {
@@ -1380,7 +1392,10 @@ ${sharedExtensionUtilsJs()}
         clickShowMoreButton();
         await sleep(scrollDelayMs);
       }
+    } catch (error) {
+      extractionError = String(error && error.message || 'LinkedIn could not be read. Reload Saved Posts and retry.');
     } finally {
+      scanStats.error = extractionError;
       isScanning = false;
       if (collectedPosts.length > 0) {
         chrome.runtime.sendMessage({
@@ -1391,6 +1406,7 @@ ${sharedExtensionUtilsJs()}
       }
       chrome.runtime.sendMessage({
         type: 'SCAN_COMPLETE',
+        error: extractionError,
         stoppedByUser: shouldStop,
         stoppedEarlyOnKnownPost: stoppedEarlyOnKnownPost,
         stoppedAtUrl: stoppedAtUrl,
@@ -1458,35 +1474,34 @@ export function generatePopupHtml(config: ExtensionConfig): string {
       <header class="topbar">
         <div class="brand">LinkVault</div>
         <div class="topbar-actions">
-          <div id="pageState" class="state-label">Checking tab...</div>
+          <div id="pageState" class="state-label" role="status" aria-live="polite">Checking tab...</div>
           <button id="openWorkbenchHeaderBtn" type="button" class="btn btn-secondary btn-compact">Full UI</button>
         </div>
       </header>
 
       <main class="main">
         <section id="offPageNotice" class="panel notice hidden">
-          <p class="notice-title">Navigate to LinkedIn Saved Posts</p>
-          <p class="notice-copy">
-            Open your saved posts feed so LinkVault can extract canonical Post URLs locally.
-          </p>
+          <h2 class="notice-title">Start your saved-post vault</h2>
+          <ol class="first-run-steps">
+            <li>Open your LinkedIn Saved Posts page.</li>
+            <li>Click the LinkVault icon, then Scan Saved Posts.</li>
+            <li>Open your vault to search, add notes, and export.</li>
+          </ol>
           <div class="action-row">
             <button id="openSavedBtn" class="btn btn-primary flex-1">
-              Open Saved Posts
-            </button>
-            <button id="openWorkbenchTopBtn" type="button" class="btn btn-secondary">
-              Open Vault
+              Open LinkedIn Saved Posts
             </button>
           </div>
         </section>
 
         <section id="scannerPanel" class="panel">
-          <div class="metrics-row">
+          <div class="metrics-row hidden">
             <div class="metric">
               <span class="metric-label">Extracted</span>
               <span id="postCount" class="metric-value tabular">0</span>
             </div>
             <div class="metric">
-              <span class="metric-label">Dupes Skipped</span>
+              <span class="metric-label">Already saved</span>
               <span id="dupesCount" class="metric-value tabular">0</span>
             </div>
             <div class="metric">
@@ -1523,7 +1538,7 @@ export function generatePopupHtml(config: ExtensionConfig): string {
           <div class="sync-row">
             <label class="checkbox-row">
               <input type="checkbox" id="incrementalToggle" ${config.incrementalSync ? 'checked' : ''} />
-              <span>Incremental sync (stop on known URL)</span>
+              <span>Stop when posts are already saved</span>
             </label>
             <div class="checkpoint-meta">
               <span id="knownHistoryLabel" class="tabular">0 synced</span>
@@ -1541,6 +1556,7 @@ export function generatePopupHtml(config: ExtensionConfig): string {
           </div>
         </section>
 
+        ${scanErrorHtml()}
         <section id="exportPanel" class="panel hidden">
           <div class="export-header">
             <span id="exportReadyText">Ready to export</span>
@@ -1569,7 +1585,7 @@ export function generatePopupHtml(config: ExtensionConfig): string {
 }
 
 export function generatePopupCss(): string {
-  return `${localFontFacesCss()}
+  return `${localFontFacesCss()}\n${EXTENSION_THEME_CSS}
 
 * {
   box-sizing: border-box;
@@ -1586,8 +1602,8 @@ body {
   margin: 0;
   width: 380px;
   font-family: var(--font-sans);
-  background-color: #09090b;
-  color: #fafafa;
+  background-color: var(--color-canvas);
+  color: var(--color-text);
   font-size: 13px;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
@@ -1597,7 +1613,7 @@ body {
   display: flex;
   flex-direction: column;
   min-height: 360px;
-  background: radial-gradient(420px 140px at 50% 0%, rgba(37, 99, 235, 0.14), transparent 70%), #09090b;
+  background: radial-gradient(420px 140px at 50% 0%, var(--color-accent-wash), transparent 70%), var(--color-canvas);
 }
 
 .topbar {
@@ -1605,8 +1621,8 @@ body {
   align-items: center;
   justify-content: space-between;
   padding: 12px 16px;
-  background: rgba(17, 18, 22, 0.92);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--color-header);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .brand {
@@ -1614,12 +1630,12 @@ body {
   font-weight: 700;
   font-size: 15px;
   letter-spacing: -0.02em;
-  color: #fafafa;
+  color: var(--color-text);
 }
 
 .state-label {
   font-size: 11px;
-  color: #a1a1aa;
+  color: var(--color-muted);
   font-weight: 500;
 }
 
@@ -1632,8 +1648,8 @@ body {
 }
 
 .panel {
-  background: #111216;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
   border-radius: 12px;
   padding: 14px;
 }
@@ -1643,14 +1659,14 @@ body {
   font-family: var(--font-display);
   font-weight: 600;
   font-size: 14px;
-  color: #fafafa;
+  color: var(--color-text);
   letter-spacing: -0.01em;
 }
 
 .notice-copy {
   margin: 0 0 12px;
   font-size: 12px;
-  color: #a1a1aa;
+  color: var(--color-muted);
   line-height: 1.5;
 }
 
@@ -1660,7 +1676,7 @@ body {
   gap: 10px;
   padding-bottom: 10px;
   margin-bottom: 10px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  border-bottom: 1px solid var(--color-border-soft);
 }
 
 .metric {
@@ -1671,7 +1687,7 @@ body {
 
 .metric-label {
   font-size: 11px;
-  color: #71717a;
+  color: var(--color-muted);
 }
 
 .metric-value {
@@ -1679,17 +1695,17 @@ body {
   font-size: 16px;
   font-weight: 600;
   letter-spacing: -0.02em;
-  color: #fafafa;
+  color: var(--color-text);
 }
 
 .media-mix-line {
   font-family: var(--font-mono);
   font-size: 11px;
-  color: #a1a1aa;
+  color: var(--color-muted);
   padding: 6px 8px;
   margin-bottom: 10px;
-  background: #181a20;
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: var(--color-input);
+  border: 1px solid var(--color-border-subtle);
   border-radius: 6px;
 }
 
@@ -1713,23 +1729,23 @@ body {
 .field span {
   font-size: 11px;
   font-weight: 500;
-  color: #a1a1aa;
+  color: var(--color-muted);
 }
 
 .field select {
   width: 100%;
   padding: 7px 9px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid var(--color-border-strong);
   border-radius: 8px;
-  background: #181a20;
+  background: var(--color-input);
   font-family: var(--font-sans);
   font-size: 12px;
-  color: #fafafa;
+  color: var(--color-text);
   outline: none;
 }
 
 .field select:focus {
-  border-color: #2563eb;
+  border-color: var(--color-primary);
 }
 
 .sync-row {
@@ -1739,10 +1755,10 @@ body {
   gap: 8px;
   padding: 8px 0 10px;
   margin-bottom: 10px;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  border-top: 1px solid var(--color-border-subtle);
+  border-bottom: 1px solid var(--color-border-subtle);
   font-size: 11px;
-  color: #a1a1aa;
+  color: var(--color-muted);
 }
 
 .checkbox-row {
@@ -1753,14 +1769,14 @@ body {
 }
 
 .checkbox-row input {
-  accent-color: #2563eb;
+  accent-color: var(--color-primary);
 }
 
 .checkpoint-meta {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: #71717a;
+  color: var(--color-muted);
 }
 
 .link-btn {
@@ -1769,7 +1785,7 @@ body {
   padding: 0;
   font-family: var(--font-sans);
   font-size: 11px;
-  color: #60a5fa;
+  color: var(--color-link);
   cursor: pointer;
 }
 
@@ -1798,28 +1814,28 @@ body {
 }
 
 .btn-primary {
-  background: #2563eb;
-  color: #ffffff;
+  background: var(--color-primary);
+  color: var(--color-white);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: #1d4ed8;
+  background: var(--color-primary-hover);
 }
 
 .btn-primary:disabled {
-  background: #181a20;
-  color: #71717a;
+  background: var(--color-input);
+  color: var(--color-muted);
   cursor: not-allowed;
 }
 
 .btn-secondary {
-  background: #181a20;
-  color: #e4e4e7;
-  border-color: rgba(255, 255, 255, 0.12);
+  background: var(--color-input);
+  color: var(--color-secondary);
+  border-color: var(--color-border-strong);
 }
 
 .btn-secondary:hover:not(:disabled) {
-  background: #27272a;
+  background: var(--color-hover);
 }
 
 .flex-1 {
@@ -1829,7 +1845,7 @@ body {
 .export-header {
   font-size: 12px;
   font-weight: 600;
-  color: #10b981;
+  color: var(--color-success);
   margin-bottom: 8px;
 }
 
@@ -1844,8 +1860,8 @@ body {
 
 .preview-item {
   padding: 7px 9px;
-  background: #181a20;
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: var(--color-input);
+  border: 1px solid var(--color-border-soft);
   border-radius: 8px;
   display: flex;
   flex-direction: column;
@@ -1862,7 +1878,7 @@ body {
 .preview-author {
   font-size: 12px;
   font-weight: 600;
-  color: #fafafa;
+  color: var(--color-text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1871,7 +1887,7 @@ body {
 .preview-meta {
   font-family: var(--font-mono);
   font-size: 10px;
-  color: #a1a1aa;
+  color: var(--color-muted);
   white-space: nowrap;
 }
 
@@ -1885,7 +1901,7 @@ body {
 .preview-url-link {
   font-family: var(--font-mono);
   font-size: 11px;
-  color: #60a5fa;
+  color: var(--color-link);
   text-decoration: none;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1898,9 +1914,9 @@ body {
 }
 
 .preview-copy-btn {
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: #111216;
-  color: #d4d4d8;
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-surface);
+  color: var(--color-soft);
   border-radius: 5px;
   padding: 2px 6px;
   font-family: var(--font-mono);
@@ -1909,8 +1925,8 @@ body {
 }
 
 .preview-copy-btn:hover {
-  border-color: #2563eb;
-  color: #ffffff;
+  border-color: var(--color-primary);
+  color: var(--color-white);
 }
 
 .footer {
@@ -1918,10 +1934,10 @@ body {
   align-items: center;
   justify-content: space-between;
   padding: 10px 16px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  background: #111216;
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface);
   font-size: 11px;
-  color: #71717a;
+  color: var(--color-muted);
 }
 
 .topbar-actions {
@@ -1995,6 +2011,8 @@ var els = {
   clearHistoryBtn: document.getElementById('clearHistoryBtn'),
   exportReadyText: document.getElementById('exportReadyText')
 };
+
+${SHARED_UI_RUNTIME_SOURCE}
 
 function escapeHtml(str) {
   return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -2157,6 +2175,7 @@ function updateMediaMix(breakdown) {
 }
 
 function updateScanCounts(count, skippedDuplicates, scanning, stoppedEarly, resolvedUrls, breakdown) {
+  document.querySelector('.metrics-row').classList.toggle('hidden', !count && !scanning);
   els.postCount.textContent = String(count || 0);
   els.dupesCount.textContent = String(skippedDuplicates || 0);
   if (els.urlRateDisplay) {
@@ -2192,10 +2211,42 @@ async function ensureContentScript(tabId) {
   }
 }
 
+var popupScan = createScanSession({
+  busy: function () {
+    document.getElementById('scanErrorPanel').classList.add('hidden');
+    updateScanCounts(0, 0, true, false, 0, null);
+  },
+  error: function (message) {
+    els.scanBtn.disabled = false;
+    els.stopBtn.classList.add('hidden');
+    els.pageState.textContent = 'Scan interrupted';
+    document.getElementById('scanErrorText').textContent = message;
+    document.getElementById('scanErrorPanel').classList.remove('hidden');
+  },
+  progress: function (message) {
+    updateScanCounts(message.count, message.skippedDuplicates, true, false, message.resolvedUrls, message.mediaBreakdown);
+  },
+  results: function (res) {
+    extractedPosts = res.posts;
+    var stats = res.stats || {};
+    updateScanCounts(extractedPosts.length, stats.skippedDuplicates, false, stats.stoppedEarlyOnKnownPost,
+      extractedPosts.filter(function (p) { return Boolean(p.postUrl); }).length, stats.mediaBreakdown);
+    renderPopupPreviewList(extractedPosts);
+  },
+  complete: function (message) {
+    if (message.stoppedEarlyOnKnownPost) els.pageState.textContent = 'Up to date';
+    else if (message.stoppedByUser) els.pageState.textContent = 'Stopped';
+    else if (!message.count) popupScan.fail(new Error('LinkedIn may have changed its layout. Check that you have saved posts, then retry or report a layout change.'));
+    else els.pageState.textContent = 'Complete';
+  }
+});
+
 async function fetchFullResults() {
   if (!activeTabId) return;
   var res = await chrome.tabs.sendMessage(activeTabId, { type: 'GET_RESULTS' });
   if (res && Array.isArray(res.posts)) {
+    if (res.isScanning) popupScan.resume(activeTabId);
+    if (res.stats && res.stats.error) throw new Error(res.stats.error);
     extractedPosts = res.posts;
     var stats = res.stats || {};
     var resolved = extractedPosts.filter(function (p) { return Boolean(p.postUrl); }).length;
@@ -2244,6 +2295,7 @@ async function initPopup() {
   els.pageState.textContent = 'Ready on LinkedIn';
   var ping = await ensureContentScript(activeTabId);
   if (ping && ping.isScanning) {
+    popupScan.resume(activeTabId);
     updateScanCounts(ping.count || 0, ping.skippedDuplicates || 0, true, false, ping.resolvedUrls || 0, ping.mediaBreakdown);
   } else {
     await fetchFullResults();
@@ -2296,22 +2348,24 @@ if (openPrivacyBtn) {
 }
 
 els.clearHistoryBtn.addEventListener('click', function () {
+  if (!confirmDestructive(els.clearHistoryBtn, 'reset', knownIds.length, 'checkpoints')) return;
   knownIds = [];
   chrome.storage.local.set({ linkvault_known_ids: [] });
   els.knownHistoryLabel.textContent = '0 synced';
 });
 
-els.scanBtn.addEventListener('click', async function () {
-  if (!activeTabId) return;
-  var maxPosts = Number(els.limitSelect.value || 0);
-  var incrementalSync = Boolean(els.incrementalToggle.checked);
-  extractedPosts = [];
-  updateScanCounts(0, 0, true, false, 0, null);
-
-  await ensureContentScript(activeTabId);
-  await chrome.tabs.sendMessage(activeTabId, {
-    type: 'START_SCAN',
-    options: {
+async function startPopupScan() {
+  try {
+    var tabs = await chrome.tabs.query({ url: 'https://www.linkedin.com/my-items/saved-posts*' });
+    var target = tabs.find(function (tab) { return tab.id === activeTabId; }) || tabs[0];
+    if (!target || !target.id) throw new Error('Open LinkedIn Saved Posts before retrying the scan.');
+    activeTabId = target.id;
+    els.scannerPanel.classList.remove('hidden');
+    els.offPageNotice.classList.add('hidden');
+    var maxPosts = Number(els.limitSelect.value || 0);
+    var incrementalSync = Boolean(els.incrementalToggle.checked);
+    extractedPosts = [];
+    await popupScan.start(activeTabId, {
       scrollDelayMs: runtimeConfig.scrollDelayMs,
       maxPosts: maxPosts,
       autoExpandSeeMore: runtimeConfig.autoExpandSeeMore,
@@ -2319,13 +2373,14 @@ els.scanBtn.addEventListener('click', async function () {
       incrementalSync: incrementalSync,
       earlyExitThreshold: runtimeConfig.earlyExitThreshold,
       knownIds: knownIds
-    }
-  });
-});
+    });
+  } catch (error) { popupScan.fail(error); }
+}
+els.scanBtn.addEventListener('click', startPopupScan);
+document.getElementById('retryScanBtn').addEventListener('click', startPopupScan);
 
 els.stopBtn.addEventListener('click', async function () {
-  if (!activeTabId) return;
-  await chrome.tabs.sendMessage(activeTabId, { type: 'STOP_SCAN' });
+  await popupScan.stop();
 });
 
 els.downloadBtn.addEventListener('click', function () {
@@ -2359,22 +2414,15 @@ els.copyBtn.addEventListener('click', async function () {
   setTimeout(function () { els.copyBtn.textContent = 'Copy'; }, 1500);
 });
 
-chrome.runtime.onMessage.addListener(async function (message) {
-  if (message.type === 'SCAN_PROGRESS') {
-    updateScanCounts(message.count, message.skippedDuplicates, true, false, message.resolvedUrls, message.mediaBreakdown);
-  } else if (message.type === 'SCAN_COMPLETE') {
-    await fetchFullResults();
-    if (message.stoppedEarlyOnKnownPost) {
-      els.pageState.textContent = 'Synced (early exit)';
-    } else if (!message.count) {
-      els.pageState.textContent = knownIds.length > 0 && els.incrementalToggle.checked ? 'Up to date' : '0 posts found';
-    } else {
-      els.pageState.textContent = message.stoppedByUser ? 'Stopped' : 'Complete';
-    }
+chrome.storage.onChanged.addListener(function (changes, area) {
+  if (area !== 'local') return;
+  if (changes.linkvault_known_ids) {
+    disarmDestructive();
+    knownIds = Array.isArray(changes.linkvault_known_ids.newValue) ? changes.linkvault_known_ids.newValue : [];
+    els.knownHistoryLabel.textContent = knownIds.length + ' synced';
   }
 });
-
-initPopup();
+initPopup().catch(function (error) { popupScan.fail(error); });
 `;
 }
 
@@ -2470,7 +2518,7 @@ export function generateDashboardHtml(): string {
               <p id="topbarSubtitle" class="topbar-subtitle">Search, triage, inspect canonical Post URLs, and export your synced LinkedIn archive.</p>
             </div>
           </div>
-          <div class="topbar-actions btn-group">
+          <div id="vaultScanActions" class="topbar-actions btn-group">
             <button id="scanLinkedInBtn" type="button" class="btn btn-primary">
               Scan LinkedIn Tab
             </button>
@@ -2483,13 +2531,15 @@ export function generateDashboardHtml(): string {
         <main class="content">
           <!-- TAB 1: SAVED VAULT -->
           <section id="tab-workbench" class="tab-panel">
+            <p id="dashboardScanStatus" role="status" aria-live="polite"></p>
+            ${scanErrorHtml()}
             <div id="writeErrorBanner" class="write-error-banner hidden" role="alert">
               <strong>Some posts weren't saved.</strong>
               <span id="writeErrorText">Chrome refused the last local save. Export what you have now, then try scanning again.</span>
               <button id="dismissWriteErrorBtn" type="button" class="btn btn-secondary">Dismiss</button>
             </div>
             <!-- Quality Scorecard Strip -->
-            <div class="scorecard-grid">
+            <div id="vaultScorecard" class="scorecard-grid hidden">
               <div class="card score-tile">
                 <span class="score-label">Unique Posts</span>
                 <span id="scoreUniqueCount" class="score-value tabular">0</span>
@@ -2513,17 +2563,17 @@ export function generateDashboardHtml(): string {
                 <div>
                   <h2 class="section-heading">Saved Posts Workbench</h2>
                   <p class="section-copy">
-                    4-layer canonical deduplication (<span class="mono">Activity ID · Post URL · Unwrapped URN · Hash</span>).
+                    Each post is saved once, even when you scan or import it again.
                   </p>
                 </div>
                 <div class="btn-group">
                   <input id="importFileInput" type="file" accept=".json,.csv" class="hidden" />
                   <button id="importFileBtn" type="button" class="btn btn-secondary">Import JSON / CSV</button>
-                  <button id="clearStorageBtn" type="button" class="btn btn-secondary">Clear</button>
+                  <button id="clearStorageBtn" type="button" class="btn btn-secondary hidden">Clear</button>
                 </div>
               </div>
 
-              <div class="toolbar-bottom">
+              <div id="vaultFilters" class="toolbar-bottom hidden">
                 <div class="filter-left">
                   <input id="searchInput" type="text" class="search-input" placeholder="Search author, URL, notes, #tag..." />
                   <div id="filterGroup" class="segmented">
@@ -2559,11 +2609,13 @@ export function generateDashboardHtml(): string {
             </div>
 
             <div id="emptyState" class="card empty-card hidden">
-              <h2>No saved posts synced yet</h2>
-              <p>
-                Open <a href="https://www.linkedin.com/my-items/saved-posts/" target="_blank" rel="noreferrer">linkedin.com/my-items/saved-posts/</a>,
-                click the <strong>LinkVault</strong> toolbar icon, and run <strong>Scan Saved Posts</strong>.
-              </p>
+              <h2>Start your saved-post vault</h2>
+              <ol class="first-run-steps">
+                <li>Open your LinkedIn Saved Posts page.</li>
+                <li>Click the LinkVault icon, then Scan Saved Posts.</li>
+                <li>Return here to search, add notes, and export.</li>
+              </ol>
+              <a href="https://www.linkedin.com/my-items/saved-posts/" target="_blank" rel="noreferrer" class="btn btn-primary">Open LinkedIn Saved Posts</a>
             </div>
 
             <div id="workspaceGrid" class="workbench-grid hidden">
@@ -2832,7 +2884,7 @@ export function generateDashboardHtml(): string {
 }
 
 export function generateDashboardCss(): string {
-  return `${localFontFacesCss()}
+  return `${localFontFacesCss()}\n${EXTENSION_THEME_CSS}
 
 * {
   box-sizing: border-box;
@@ -2848,8 +2900,8 @@ export function generateDashboardCss(): string {
 body {
   margin: 0;
   font-family: var(--font-sans);
-  background: #09090b;
-  color: #fafafa;
+  background: var(--color-canvas);
+  color: var(--color-text);
   font-size: 14px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
@@ -2858,13 +2910,13 @@ body {
 .app-shell {
   min-height: 100vh;
   display: flex;
-  background: radial-gradient(960px 320px at 60% 0%, rgba(37, 99, 235, 0.08), transparent 68%), #09090b;
+  background: radial-gradient(960px 320px at 60% 0%, var(--color-accent-subtle), transparent 68%), var(--color-canvas);
 }
 
 .mobile-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.65);
+  background: var(--color-backdrop);
   backdrop-filter: blur(4px);
   z-index: 40;
 }
@@ -2872,8 +2924,8 @@ body {
 .sidebar {
   width: 260px;
   flex-shrink: 0;
-  background: #111216;
-  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--color-surface);
+  border-right: 1px solid var(--color-border);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -2886,7 +2938,7 @@ body {
 .sidebar-header {
   height: 64px;
   padding: 0 20px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid var(--color-border);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2902,8 +2954,8 @@ body {
   width: 28px;
   height: 28px;
   border-radius: 8px;
-  background: #2563eb;
-  color: #ffffff;
+  background: var(--color-primary);
+  color: var(--color-white);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2914,7 +2966,7 @@ body {
   font-size: 17px;
   font-weight: 700;
   letter-spacing: -0.02em;
-  color: #fafafa;
+  color: var(--color-text);
 }
 
 .nav-list {
@@ -2936,34 +2988,34 @@ body {
   font-family: var(--font-sans);
   font-size: 13px;
   font-weight: 500;
-  color: #a1a1aa;
+  color: var(--color-muted);
   cursor: pointer;
   text-align: left;
 }
 
 .nav-item:hover {
-  background: rgba(255, 255, 255, 0.04);
-  color: #fafafa;
+  background: var(--color-wash);
+  color: var(--color-text);
 }
 
 .nav-item.active {
-  background: #181a20;
-  border-color: rgba(255, 255, 255, 0.08);
-  color: #fafafa;
+  background: var(--color-input);
+  border-color: var(--color-border);
+  color: var(--color-text);
   font-weight: 600;
 }
 
 .nav-count {
   font-family: var(--font-mono);
   font-size: 11px;
-  color: #71717a;
+  color: var(--color-muted);
 }
 
 .sidebar-footer {
   padding: 16px 20px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid var(--color-border);
   font-size: 12px;
-  color: #71717a;
+  color: var(--color-muted);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -2971,7 +3023,7 @@ body {
 
 .sidebar-footer-title {
   font-weight: 600;
-  color: #e4e4e7;
+  color: var(--color-secondary);
 }
 
 .main-column {
@@ -2986,9 +3038,9 @@ body {
   top: 0;
   z-index: 20;
   min-height: 64px;
-  background: rgba(9, 9, 11, 0.85);
+  background: var(--color-topbar);
   backdrop-filter: blur(12px);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid var(--color-border);
   padding: 10px 28px;
   display: flex;
   align-items: center;
@@ -3008,13 +3060,13 @@ body {
   font-size: 17px;
   font-weight: 700;
   letter-spacing: -0.02em;
-  color: #fafafa;
+  color: var(--color-text);
 }
 
 .topbar-subtitle {
   margin: 2px 0 0;
   font-size: 12px;
-  color: #a1a1aa;
+  color: var(--color-muted);
 }
 
 .content {
@@ -3025,8 +3077,8 @@ body {
 }
 
 .card {
-  background: #111216;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
   border-radius: 12px;
   overflow: hidden;
 }
@@ -3047,20 +3099,20 @@ body {
 
 .score-label {
   font-size: 11px;
-  color: #71717a;
+  color: var(--color-muted);
 }
 
 .score-value {
   font-family: var(--font-mono);
   font-size: 20px;
   font-weight: 700;
-  color: #fafafa;
+  color: var(--color-text);
 }
 
 .score-sub {
   font-family: var(--font-mono);
   font-size: 12px;
-  color: #d4d4d8;
+  color: var(--color-soft);
 }
 
 .toolbar-card {
@@ -3082,7 +3134,7 @@ body {
 
 .toolbar-bottom {
   padding-top: 14px;
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  border-top: 1px solid var(--color-border-soft);
 }
 
 .filter-left {
@@ -3099,22 +3151,22 @@ body {
   font-size: 16px;
   font-weight: 600;
   letter-spacing: -0.01em;
-  color: #fafafa;
+  color: var(--color-text);
 }
 
 .section-copy {
   margin: 4px 0 0;
   font-size: 13px;
-  color: #a1a1aa;
+  color: var(--color-muted);
 }
 
 .search-input,
 .compact-select {
   padding: 7px 10px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid var(--color-border-strong);
   border-radius: 8px;
-  background: #181a20;
-  color: #fafafa;
+  background: var(--color-input);
+  color: var(--color-text);
   font-family: var(--font-sans);
   font-size: 12px;
   outline: none;
@@ -3127,19 +3179,19 @@ body {
 }
 
 .search-input::placeholder {
-  color: #71717a;
+  color: var(--color-muted);
 }
 
 .search-input:focus,
 .compact-select:focus {
-  border-color: #2563eb;
+  border-color: var(--color-primary);
 }
 
 .segmented {
   display: inline-flex;
   gap: 3px;
-  background: #181a20;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--color-input);
+  border: 1px solid var(--color-border);
   padding: 3px;
   border-radius: 9px;
 }
@@ -3156,19 +3208,19 @@ body {
   font-family: var(--font-sans);
   font-size: 12px;
   font-weight: 500;
-  color: #a1a1aa;
+  color: var(--color-muted);
   border-radius: 6px;
   cursor: pointer;
   white-space: nowrap;
 }
 
 .seg-btn:hover {
-  color: #fafafa;
+  color: var(--color-text);
 }
 
 .seg-btn.active {
-  background: #27272a;
-  color: #fafafa;
+  background: var(--color-hover);
+  color: var(--color-text);
 }
 
 .btn-group {
@@ -3194,28 +3246,28 @@ body {
 }
 
 .btn-primary {
-  background: #2563eb;
-  color: #ffffff;
+  background: var(--color-primary);
+  color: var(--color-white);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: #1d4ed8;
+  background: var(--color-primary-hover);
 }
 
 .btn-primary:disabled {
-  background: #181a20;
-  color: #71717a;
+  background: var(--color-input);
+  color: var(--color-muted);
   cursor: not-allowed;
 }
 
 .btn-secondary {
-  background: #181a20;
-  color: #e4e4e7;
-  border-color: rgba(255, 255, 255, 0.12);
+  background: var(--color-input);
+  color: var(--color-secondary);
+  border-color: var(--color-border-strong);
 }
 
 .btn-secondary:hover:not(:disabled) {
-  background: #27272a;
+  background: var(--color-hover);
 }
 
 .btn-secondary:disabled {
@@ -3224,15 +3276,15 @@ body {
 }
 
 .btn-danger {
-  background: rgba(239, 68, 68, 0.14);
-  color: #f87171;
-  border-color: rgba(239, 68, 68, 0.3);
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
+  border-color: var(--color-danger-border);
 }
 
 .icon-btn {
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: #181a20;
-  color: #fafafa;
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-input);
+  color: var(--color-text);
   border-radius: 8px;
   padding: 6px 10px;
   font-size: 14px;
@@ -3252,18 +3304,18 @@ body {
   margin: 0 0 8px;
   font-family: var(--font-display);
   font-size: 17px;
-  color: #fafafa;
+  color: var(--color-text);
 }
 
 .empty-card p {
   margin: 0 auto;
   max-width: 520px;
-  color: #a1a1aa;
+  color: var(--color-muted);
   font-size: 13px;
 }
 
-.empty-card a {
-  color: #60a5fa;
+.empty-card a:not(.btn) {
+  color: var(--color-link);
 }
 
 .workbench-grid {
@@ -3284,21 +3336,21 @@ table {
 }
 
 th {
-  background: #181a20;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--color-input);
+  border-bottom: 1px solid var(--color-border);
   padding: 10px 12px;
   font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   font-weight: 600;
-  color: #71717a;
+  color: var(--color-muted);
 }
 
 td {
   padding: 10px 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid var(--color-border-subtle);
   font-size: 13px;
-  color: #e4e4e7;
+  color: var(--color-secondary);
   vertical-align: middle;
 }
 
@@ -3307,7 +3359,7 @@ td {
 }
 
 input[type="checkbox"] {
-  accent-color: #2563eb;
+  accent-color: var(--color-primary);
 }
 
 tbody tr {
@@ -3315,11 +3367,11 @@ tbody tr {
 }
 
 tbody tr:hover {
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--color-wash-subtle);
 }
 
 tbody tr.active {
-  background: rgba(37, 99, 235, 0.14);
+  background: var(--color-accent-wash);
 }
 
 .excerpt {
@@ -3327,13 +3379,13 @@ tbody tr.active {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: #a1a1aa;
+  color: var(--color-muted);
 }
 
 .topic-sub {
   display: block;
   font-size: 11px;
-  color: #60a5fa;
+  color: var(--color-link);
   margin-bottom: 2px;
 }
 
@@ -3347,7 +3399,7 @@ tbody tr.active {
 .url-link {
   font-family: var(--font-mono);
   font-size: 11px;
-  color: #60a5fa;
+  color: var(--color-link);
   text-decoration: none;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3359,9 +3411,9 @@ tbody tr.active {
 }
 
 .copy-url-mini {
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: #181a20;
-  color: #d4d4d8;
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-input);
+  color: var(--color-soft);
   border-radius: 5px;
   padding: 2px 6px;
   font-family: var(--font-mono);
@@ -3371,8 +3423,8 @@ tbody tr.active {
 }
 
 .copy-url-mini:hover {
-  border-color: #2563eb;
-  color: #ffffff;
+  border-color: var(--color-primary);
+  color: var(--color-white);
 }
 
 .right {
@@ -3381,10 +3433,10 @@ tbody tr.active {
 
 .table-footer {
   padding: 10px 16px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  background: #181a20;
+  border-top: 1px solid var(--color-border);
+  background: var(--color-input);
   font-size: 12px;
-  color: #71717a;
+  color: var(--color-muted);
   display: flex;
   justify-content: space-between;
 }
@@ -3396,13 +3448,13 @@ tbody tr.active {
 .detail-empty {
   padding: 40px 12px;
   text-align: center;
-  color: #71717a;
+  color: var(--color-muted);
   font-size: 13px;
 }
 
 .detail-header {
   padding-bottom: 14px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid var(--color-border);
   margin-bottom: 14px;
 }
 
@@ -3418,13 +3470,13 @@ tbody tr.active {
   font-family: var(--font-display);
   font-size: 16px;
   font-weight: 600;
-  color: #fafafa;
+  color: var(--color-text);
 }
 
 .detail-open-link {
   font-size: 12px;
   font-weight: 600;
-  color: #60a5fa;
+  color: var(--color-link);
   text-decoration: none;
   white-space: nowrap;
 }
@@ -3432,20 +3484,20 @@ tbody tr.active {
 .detail-headline {
   margin: 4px 0 0;
   font-size: 12px;
-  color: #a1a1aa;
+  color: var(--color-muted);
 }
 
 .detail-meta {
   margin-top: 8px;
   font-size: 12px;
-  color: #71717a;
+  color: var(--color-muted);
 }
 
 .detail-body {
   white-space: pre-line;
   font-size: 13px;
   line-height: 1.65;
-  color: #e4e4e7;
+  color: var(--color-secondary);
   max-height: 260px;
   overflow-y: auto;
   margin-bottom: 14px;
@@ -3453,7 +3505,7 @@ tbody tr.active {
 
 .curation-box {
   padding: 12px 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid var(--color-border);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -3470,10 +3522,10 @@ tbody tr.active {
   width: 100%;
   min-height: 68px;
   padding: 8px 10px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid var(--color-border-strong);
   border-radius: 8px;
-  background: #181a20;
-  color: #fafafa;
+  background: var(--color-input);
+  color: var(--color-text);
   font-family: var(--font-sans);
   font-size: 12px;
   resize: vertical;
@@ -3481,19 +3533,19 @@ tbody tr.active {
 }
 
 .notes-textarea:focus {
-  border-color: #2563eb;
+  border-color: var(--color-primary);
 }
 
 .detail-links {
   padding-top: 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid var(--color-border);
   font-size: 12px;
-  color: #a1a1aa;
+  color: var(--color-muted);
   word-break: break-all;
 }
 
 .detail-links a {
-  color: #60a5fa;
+  color: var(--color-link);
   text-decoration: none;
 }
 
@@ -3516,13 +3568,13 @@ tbody tr.active {
 
 .card-head {
   padding: 18px 20px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .saved-note {
   font-size: 12px;
   font-weight: 600;
-  color: #10b981;
+  color: var(--color-success);
 }
 
 .settings-section {
@@ -3533,7 +3585,7 @@ tbody tr.active {
 
 .border-top {
   padding-top: 18px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid var(--color-border);
 }
 
 .settings-grid {
@@ -3564,7 +3616,7 @@ tbody tr.active {
 .field-label {
   font-size: 13px;
   font-weight: 600;
-  color: #e4e4e7;
+  color: var(--color-secondary);
 }
 
 .field-row {
@@ -3577,24 +3629,24 @@ tbody tr.active {
 .help-text {
   margin: 0;
   font-size: 12px;
-  color: #a1a1aa;
+  color: var(--color-muted);
   line-height: 1.5;
 }
 
 .text-input {
   width: 100%;
   padding: 8px 10px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid var(--color-border-strong);
   border-radius: 8px;
-  background: #181a20;
-  color: #fafafa;
+  background: var(--color-input);
+  color: var(--color-text);
   font-size: 13px;
   outline: none;
 }
 
 .range-input {
   width: 100%;
-  accent-color: #2563eb;
+  accent-color: var(--color-primary);
 }
 
 .checkbox-item {
@@ -3602,12 +3654,12 @@ tbody tr.active {
   align-items: center;
   gap: 8px;
   font-size: 13px;
-  color: #d4d4d8;
+  color: var(--color-soft);
   cursor: pointer;
 }
 
 .checkbox-item.disabled {
-  color: #71717a;
+  color: var(--color-muted);
 }
 
 .checkpoint-bar {
@@ -3634,15 +3686,15 @@ tbody tr.active {
 .verified-label {
   font-size: 12px;
   font-weight: 600;
-  color: #10b981;
+  color: var(--color-success);
 }
 
 .storage-warning {
   padding: 10px 12px;
-  background: rgba(245, 158, 11, 0.1);
-  border: 1px solid rgba(245, 158, 11, 0.35);
+  background: var(--color-warning-bg);
+  border: 1px solid var(--color-warning-border);
   border-radius: 8px;
-  color: #fbbf24;
+  color: var(--color-warning);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -3655,8 +3707,8 @@ tbody tr.active {
 
 .audit-stat {
   padding: 12px 14px;
-  background: #181a20;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--color-input);
+  border: 1px solid var(--color-border);
   border-radius: 10px;
   display: flex;
   flex-direction: column;
@@ -3665,21 +3717,21 @@ tbody tr.active {
 
 .audit-label {
   font-size: 11px;
-  color: #71717a;
+  color: var(--color-muted);
 }
 
 .audit-value {
   font-family: var(--font-mono);
   font-size: 17px;
   font-weight: 700;
-  color: #fafafa;
+  color: var(--color-text);
 }
 
 .code-block {
   margin: 0;
   padding: 18px 20px;
-  background: #09090b;
-  color: #e4e4e7;
+  background: var(--color-canvas);
+  color: var(--color-secondary);
   font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1.6;
@@ -3694,11 +3746,11 @@ tbody tr.active {
   flex-direction: column;
   gap: 12px;
   font-size: 13px;
-  color: #d4d4d8;
+  color: var(--color-soft);
 }
 
 .guide-list a {
-  color: #60a5fa;
+  color: var(--color-link);
 }
 
 .mono {
@@ -3716,10 +3768,10 @@ tbody tr.active {
   gap: 8px 12px;
   margin-bottom: 16px;
   padding: 12px 16px;
-  border: 1px solid rgba(220, 38, 38, 0.45);
+  border: 1px solid var(--color-error-border);
   border-radius: 12px;
-  background: rgba(220, 38, 38, 0.1);
-  color: #fecaca;
+  background: var(--color-error-bg);
+  color: var(--color-error-text);
   font-size: 13px;
 }
 
@@ -3773,6 +3825,8 @@ var DEFAULT_SETTINGS = ${JSON.stringify(
   )};
 
 ${sharedExtensionUtilsJs()}
+
+${SHARED_UI_RUNTIME_SOURCE}
 
 var POSTGRES_SQL_TEXT = [
   '-- PostgreSQL Schema & Idempotent Upsert Routine for LinkVault Exports',
@@ -4144,6 +4198,10 @@ function applyFilterAndRender() {
 
   updateScorecard();
   var hasAny = allPosts.length > 0;
+  document.getElementById('vaultScorecard').classList.toggle('hidden', !hasAny);
+  document.getElementById('vaultFilters').classList.toggle('hidden', !hasAny);
+  document.getElementById('vaultScanActions').classList.toggle('hidden', !hasAny);
+  els.clearStorageBtn.classList.toggle('hidden', !hasAny);
   els.emptyState.classList.toggle('hidden', hasAny);
   els.workspaceGrid.classList.toggle('hidden', !hasAny);
 
@@ -4154,7 +4212,12 @@ function applyFilterAndRender() {
   els.exportCsvBtn.textContent = 'Export CSV (' + exportSet.length + ')';
   updateSidebarSummary();
 
-  if (!hasAny) return;
+  if (!hasAny) {
+    els.postsTbody.textContent = '';
+    els.detailCard.textContent = '';
+    activePostKey = null;
+    return;
+  }
 
   if (!activePostKey || !filteredPosts.some(function (p) { return getCanonicalKey(p) === activePostKey; })) {
     activePostKey = filteredPosts[0] ? getCanonicalKey(filteredPosts[0]) : null;
@@ -4403,6 +4466,7 @@ els.copyMdBtn.addEventListener('click', async function () {
 });
 
 els.clearStorageBtn.addEventListener('click', function () {
+  if (!confirmDestructive(els.clearStorageBtn, 'clear', allPosts.length, 'posts')) return;
   chrome.runtime.sendMessage({ type: 'REPLACE_WORKBENCH_POSTS', posts: [] });
 });
 
@@ -4505,41 +4569,55 @@ els.importFileInput.addEventListener('change', async function (e) {
   e.target.value = '';
 });
 
-els.scanLinkedInBtn.addEventListener('click', async function () {
-  setActiveTab('workbench');
-  var tabs = await chrome.tabs.query({ url: 'https://www.linkedin.com/my-items/saved-posts*' });
-  var targetTab = tabs && tabs[0];
-  if (!targetTab || !targetTab.id) {
-    chrome.tabs.create({ url: 'https://www.linkedin.com/my-items/saved-posts/' });
-    return;
-  }
-  els.scanLinkedInBtn.disabled = true;
-  els.scanLinkedInBtn.textContent = 'Scanning...';
-  try {
-    try {
-      await chrome.tabs.sendMessage(targetTab.id, { type: 'PING' });
-    } catch (_err) {
-      await chrome.scripting.executeScript({ target: { tabId: targetTab.id }, files: ['content.js'] });
-    }
-    await chrome.tabs.sendMessage(targetTab.id, {
-      type: 'START_SCAN',
-      options: {
-        scrollDelayMs: runtimeConfig.scrollDelayMs,
-        maxPosts: runtimeConfig.maxPosts,
-        autoExpandSeeMore: runtimeConfig.autoExpandSeeMore,
-        deduplicateByUrl: runtimeConfig.deduplicateByUrl,
-        incrementalSync: runtimeConfig.incrementalSync,
-        earlyExitThreshold: runtimeConfig.earlyExitThreshold,
-        knownIds: knownIds
-      }
-    });
-  } finally {
-    setTimeout(function () {
-      els.scanLinkedInBtn.disabled = false;
-      els.scanLinkedInBtn.textContent = 'Scan LinkedIn Tab';
-    }, 2000);
+var dashboardScan = createScanSession({
+  busy: function () {
+    document.getElementById('scanErrorPanel').classList.add('hidden');
+    els.scanLinkedInBtn.disabled = true;
+    els.scanLinkedInBtn.textContent = 'Scanning...';
+    document.getElementById('dashboardScanStatus').textContent = 'Scanning LinkedIn Saved Posts...';
+  },
+  error: function (message) {
+    els.scanLinkedInBtn.disabled = false;
+    els.scanLinkedInBtn.textContent = 'Scan LinkedIn Tab';
+    document.getElementById('dashboardScanStatus').textContent = 'Scan interrupted';
+    document.getElementById('scanErrorText').textContent = message;
+    document.getElementById('scanErrorPanel').classList.remove('hidden');
+  },
+  progress: function (message) {
+    document.getElementById('dashboardScanStatus').textContent = 'Scanning: ' + (message.count || 0) + ' posts found';
+  },
+  results: function (_res) {},
+  complete: function (message) {
+    els.scanLinkedInBtn.disabled = false;
+    els.scanLinkedInBtn.textContent = 'Scan LinkedIn Tab';
+    if (message.stoppedEarlyOnKnownPost) document.getElementById('dashboardScanStatus').textContent = 'Up to date';
+    else if (message.stoppedByUser) document.getElementById('dashboardScanStatus').textContent = 'Stopped';
+    else if (!message.count) dashboardScan.fail(new Error('LinkedIn may have changed its layout. Check that you have saved posts, then retry or report a layout change.'));
+    else document.getElementById('dashboardScanStatus').textContent = message.count + ' posts scanned';
   }
 });
+async function startDashboardScan() {
+  setActiveTab('workbench');
+  try {
+    var tabs = await chrome.tabs.query({ url: 'https://www.linkedin.com/my-items/saved-posts*' });
+    var targetTab = tabs && tabs[0];
+    if (!targetTab || !targetTab.id) {
+      dashboardScan.fail(new Error('Open LinkedIn Saved Posts before retrying the scan.'));
+      return;
+    }
+    await dashboardScan.start(targetTab.id, {
+      scrollDelayMs: runtimeConfig.scrollDelayMs,
+      maxPosts: runtimeConfig.maxPosts,
+      autoExpandSeeMore: runtimeConfig.autoExpandSeeMore,
+      deduplicateByUrl: runtimeConfig.deduplicateByUrl,
+      incrementalSync: runtimeConfig.incrementalSync,
+      earlyExitThreshold: runtimeConfig.earlyExitThreshold,
+      knownIds: knownIds
+    });
+  } catch (error) { dashboardScan.fail(error); }
+}
+els.scanLinkedInBtn.addEventListener('click', startDashboardScan);
+document.getElementById('retryScanBtn').addEventListener('click', startDashboardScan);
 
 els.formatSegmented.addEventListener('click', function (e) {
   var btn = e.target.closest('.seg-btn');
@@ -4575,6 +4653,7 @@ els.cfgFilenamePrefix.addEventListener('change', function () { runtimeConfig.fil
 });
 
 els.resetCheckpointsBtn.addEventListener('click', function () {
+  if (!confirmDestructive(els.resetCheckpointsBtn, 'reset', knownIds.length, 'checkpoints')) return;
   chrome.storage.local.set({ linkvault_known_ids: [] }, function () {
     knownIds = [];
     updateSidebarSummary();
@@ -4630,6 +4709,7 @@ if (els.backupAllJsonBtn) {
 
 if (els.wipeAllDataBtn) {
   els.wipeAllDataBtn.addEventListener('click', function () {
+    if (!confirmDestructive(els.wipeAllDataBtn, 'wipe', allPosts.length, 'posts')) return;
     chrome.runtime.sendMessage({ type: 'WIPE_LOCAL_DATA', resetSettings: true }, function () {
       if (els.privacyActionNote) {
         els.privacyActionNote.textContent = 'All local data wiped';
@@ -4659,6 +4739,7 @@ chrome.storage.local.get(['linkvault_last_write_error'], function (res) {
 
 chrome.storage.onChanged.addListener(function (changes, area) {
   if (area !== 'local') return;
+  if (changes.linkvault_workbench_posts || changes.linkvault_known_ids) disarmDestructive();
   if (changes.linkvault_last_write_error) {
     renderWriteError(changes.linkvault_last_write_error.newValue);
   }
