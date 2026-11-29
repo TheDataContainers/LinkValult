@@ -163,6 +163,20 @@ function sharedExtensionUtilsJs(): string {
     p.id = getCanonicalKey(p);
     return p;
   }
+
+  // LinkedIn's activity ID is the stable post ID; every vault post is known to the scanner.
+  function getVaultKnownIds() {
+    return new Promise(function (resolve) {
+      chrome.storage.local.get(['linkvault_workbench_posts'], function (res) {
+        var ids = [];
+        (Array.isArray(res && res.linkvault_workbench_posts) ? res.linkvault_workbench_posts : []).forEach(function (post) {
+          var actId = getPostActivityId(post);
+          if (actId) ids.push('activity:' + actId);
+        });
+        resolve(ids);
+      });
+    });
+  }
 `;
 }
 
@@ -922,8 +936,48 @@ ${sharedExtensionUtilsJs()}
     return false;
   }
 
+  function isRendered(el) {
+    if (!el || !el.getClientRects || el.getClientRects().length === 0) return false;
+    return !el.closest('[hidden], [aria-hidden="true"], [inert]');
+  }
+
+  function getActionButtons(root) {
+    return Array.from(root.querySelectorAll('button[aria-label]')).filter(function (btn) {
+      return /more actions on .+ post/i.test(btn.getAttribute('aria-label') || '') && isRendered(btn);
+    });
+  }
+
+  function getScanRoot() {
+    var mains = Array.from(document.querySelectorAll('main')).filter(isRendered);
+    if (!mains.length) return document.body;
+    mains.sort(function (a, b) { return getActionButtons(b).length - getActionButtons(a).length; });
+    return mains[0];
+  }
+
+  // LinkedIn keeps previously visited routes (feed, My Network) mounted but hidden,
+  // so cards are anchored on each saved post's rendered "more actions" button.
+  function getCardsFromActionButtons(root) {
+    var cards = [];
+    var buttons = getActionButtons(root);
+    var holdsOtherButton = function (el, own) {
+      return buttons.some(function (b) { return b !== own && el.contains(b); });
+    };
+    buttons.forEach(function (btn) {
+      var card = btn;
+      while (card.parentElement && card.parentElement !== root && !holdsOtherButton(card.parentElement, btn)) {
+        card = card.parentElement;
+      }
+      if (cards.indexOf(card) === -1) cards.push(card);
+    });
+    return cards;
+  }
+
   function getPostCards() {
-    var root = document.querySelector('main') || document.body;
+    var root = getScanRoot();
+    var anchored = getCardsFromActionButtons(root).filter(function (el) {
+      return !el.closest('aside, [role="complementary"], .scaffold-layout__aside, .scaffold-layout__sidebar, nav, header, footer') && !isRecommendationCard(el);
+    });
+    if (anchored.length) return anchored;
     var selectorGroups = [
       'li.reusable-search__result-container',
       '.scaffold-finite-scroll__content ul > li',
@@ -1117,6 +1171,8 @@ ${sharedExtensionUtilsJs()}
       }
     }
 
+    // Some layouts nest the post age ("2w •") on a later line of the headline block.
+    authorHeadline = (authorHeadline || '').split('\\n')[0].trim();
     if (isIgnoredUiLabel(authorHeadline)) authorHeadline = '';
 
     var authorHref = authorLinkEl ? authorLinkEl.getAttribute('href') || '' : '';
@@ -1186,7 +1242,8 @@ ${sharedExtensionUtilsJs()}
         card.querySelector('.update-components-actor__sub-description span[aria-hidden="true"]') ||
         card.querySelector('time')
     );
-    if (!savedAtRaw) {
+    // The new saved-posts layout puts the connection degree ("3rd+") where the age used to be.
+    if (!/\\b(\\d+\\s*(?:m|min|h|hr|d|w|wk|mo|yr|y))\\b/i.test(savedAtRaw)) {
       var ageEl = Array.from(card.querySelectorAll('span, time')).find(function (el) {
         if (bodyEl && bodyEl.contains(el)) return false;
         if (el.closest('.video-js, .vjs-control-bar')) return false;
@@ -1302,6 +1359,19 @@ ${sharedExtensionUtilsJs()}
 
           if (maxPosts > 0 && collectedPosts.length >= maxPosts) break;
 
+          // Read only the activity ID first so already-saved posts are never parsed again.
+          var quickActId = extractActivityNumericId(extractActivityUrn(card) || '');
+          if (quickActId && knownIdSet.has('activity:' + quickActId)) {
+            knownStreak += 1;
+            skippedDuplicates += 1;
+            if (incrementalSync && knownStreak >= earlyExitThreshold) {
+              stoppedEarlyOnKnownPost = true;
+              stoppedAtUrl = 'https://www.linkedin.com/feed/update/urn:li:activity:' + quickActId;
+              break;
+            }
+            continue;
+          }
+
           var parsed = extractCardData(card);
           if (!parsed) continue;
 
@@ -1323,7 +1393,7 @@ ${sharedExtensionUtilsJs()}
             }
           }
 
-          if (incrementalSync && knownIdSet.size > 0) {
+          if (knownIdSet.size > 0) {
             var isKnown =
               knownIdSet.has(cKey) ||
               (actId && knownIdSet.has('activity:' + actId)) ||
@@ -1333,7 +1403,7 @@ ${sharedExtensionUtilsJs()}
             if (isKnown) {
               knownStreak += 1;
               skippedDuplicates += 1;
-              if (knownStreak >= earlyExitThreshold) {
+              if (incrementalSync && knownStreak >= earlyExitThreshold) {
                 stoppedEarlyOnKnownPost = true;
                 stoppedAtUrl = parsed.postUrl || parsed.urn;
                 break;
@@ -1541,7 +1611,7 @@ export function generatePopupHtml(config: ExtensionConfig): string {
               <span>Stop when posts are already saved</span>
             </label>
             <div class="checkpoint-meta">
-              <span id="knownHistoryLabel" class="tabular">0 synced</span>
+              <span id="knownHistoryLabel" class="tabular">0 posts in vault</span>
               <button id="clearHistoryBtn" type="button" class="link-btn">Reset</button>
             </div>
           </div>
@@ -2133,7 +2203,14 @@ function persistKnownCheckpoints(posts) {
   });
   knownIds = Array.from(merged);
   chrome.storage.local.set({ linkvault_known_ids: knownIds });
-  els.knownHistoryLabel.textContent = knownIds.length + ' synced';
+}
+
+// Checkpoints hold up to three IDs per post, so the label counts vault posts instead.
+function refreshVaultLabel() {
+  chrome.storage.local.get(['linkvault_workbench_posts'], function (res) {
+    var n = Array.isArray(res.linkvault_workbench_posts) ? res.linkvault_workbench_posts.length : 0;
+    els.knownHistoryLabel.textContent = n + (n === 1 ? ' post' : ' posts') + ' in vault';
+  });
 }
 
 function renderPopupPreviewList(posts) {
@@ -2195,7 +2272,7 @@ function updateScanCounts(count, skippedDuplicates, scanning, stoppedEarly, reso
   if (count > 0 && !scanning) {
     els.exportPanel.classList.remove('hidden');
     els.exportReadyText.textContent = stoppedEarly
-      ? count + ' new posts synced (early exit)'
+      ? count + (count === 1 ? ' new post' : ' new posts') + ' saved (stopped at already-saved posts)'
       : count + ' posts ready (showing latest ' + Math.min(15, count) + ')';
   } else if (count === 0 && !scanning) {
     els.exportPanel.classList.add('hidden');
@@ -2236,6 +2313,7 @@ var popupScan = createScanSession({
   complete: function (message) {
     if (message.stoppedEarlyOnKnownPost) els.pageState.textContent = 'Up to date';
     else if (message.stoppedByUser) els.pageState.textContent = 'Stopped';
+    else if (!message.count && message.skippedDuplicates) els.pageState.textContent = 'Up to date';
     else if (!message.count) popupScan.fail(new Error('LinkedIn may have changed its layout. Check that you have saved posts, then retry or report a layout change.'));
     else els.pageState.textContent = 'Complete';
   }
@@ -2273,7 +2351,7 @@ async function initPopup() {
     if (Array.isArray(res.linkvault_known_ids)) {
       knownIds = res.linkvault_known_ids;
     }
-    els.knownHistoryLabel.textContent = knownIds.length + ' synced';
+    refreshVaultLabel();
   });
 
   var tabs = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -2351,7 +2429,6 @@ els.clearHistoryBtn.addEventListener('click', function () {
   if (!confirmDestructive(els.clearHistoryBtn, 'reset', knownIds.length, 'checkpoints')) return;
   knownIds = [];
   chrome.storage.local.set({ linkvault_known_ids: [] });
-  els.knownHistoryLabel.textContent = '0 synced';
 });
 
 async function startPopupScan() {
@@ -2372,7 +2449,7 @@ async function startPopupScan() {
       deduplicateByUrl: runtimeConfig.deduplicateByUrl,
       incrementalSync: incrementalSync,
       earlyExitThreshold: runtimeConfig.earlyExitThreshold,
-      knownIds: knownIds
+      knownIds: knownIds.concat(await getVaultKnownIds())
     });
   } catch (error) { popupScan.fail(error); }
 }
@@ -2419,8 +2496,8 @@ chrome.storage.onChanged.addListener(function (changes, area) {
   if (changes.linkvault_known_ids) {
     disarmDestructive();
     knownIds = Array.isArray(changes.linkvault_known_ids.newValue) ? changes.linkvault_known_ids.newValue : [];
-    els.knownHistoryLabel.textContent = knownIds.length + ' synced';
   }
+  if (changes.linkvault_workbench_posts) refreshVaultLabel();
 });
 initPopup().catch(function (error) { popupScan.fail(error); });
 `;
@@ -4592,6 +4669,7 @@ var dashboardScan = createScanSession({
     els.scanLinkedInBtn.textContent = 'Scan LinkedIn Tab';
     if (message.stoppedEarlyOnKnownPost) document.getElementById('dashboardScanStatus').textContent = 'Up to date';
     else if (message.stoppedByUser) document.getElementById('dashboardScanStatus').textContent = 'Stopped';
+    else if (!message.count && message.skippedDuplicates) document.getElementById('dashboardScanStatus').textContent = 'Up to date';
     else if (!message.count) dashboardScan.fail(new Error('LinkedIn may have changed its layout. Check that you have saved posts, then retry or report a layout change.'));
     else document.getElementById('dashboardScanStatus').textContent = message.count + ' posts scanned';
   }
@@ -4612,7 +4690,7 @@ async function startDashboardScan() {
       deduplicateByUrl: runtimeConfig.deduplicateByUrl,
       incrementalSync: runtimeConfig.incrementalSync,
       earlyExitThreshold: runtimeConfig.earlyExitThreshold,
-      knownIds: knownIds
+      knownIds: knownIds.concat(await getVaultKnownIds())
     });
   } catch (error) { dashboardScan.fail(error); }
 }

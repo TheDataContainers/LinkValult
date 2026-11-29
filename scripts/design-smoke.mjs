@@ -116,8 +116,9 @@ export async function checkDesign({ context, extensionId, popup, dash, root, sho
     "import { LINKEDIN_DOM_FIXTURES } from './src/extension/exporters'; process.stdout.write(JSON.stringify(LINKEDIN_DOM_FIXTURES));",
   ], { cwd: root, encoding: 'utf8' }));
   let html = fixtures[0].html;
+  let fullPage = '';
   await context.route('https://www.linkedin.com/**', route =>
-    route.fulfill({ contentType: 'text/html', body: '<!doctype html><html><body><main>' + html + '</main></body></html>' }));
+    route.fulfill({ contentType: 'text/html', body: fullPage || '<!doctype html><html><body><main>' + html + '</main></body></html>' }));
   const saved = await context.newPage();
   await saved.goto('https://www.linkedin.com/my-items/saved-posts/');
   await store({ linkvault_settings: { scrollDelayMs: 50, autoExpandSeeMore: false, incrementalSync: false, maxPosts: 0 } });
@@ -218,7 +219,8 @@ export async function checkDesign({ context, extensionId, popup, dash, root, sho
   pass('reloading the LinkedIn tab interrupts cleanly; Retry and Stop both work');
 
   await dash.page.click('#scanLinkedInBtn');
-  await dash.page.waitForFunction(() => document.getElementById('dashboardScanStatus').textContent === '1 posts scanned');
+  // The fixture post is already in the vault, so a rescan skips it.
+  await dash.page.waitForFunction(() => document.getElementById('dashboardScanStatus').textContent === 'Up to date');
   // Slow the real scan long enough to reload mid-scan.
   await store({ linkvault_settings: { scrollDelayMs: 1800, autoExpandSeeMore: false, incrementalSync: false } });
   await dash.page.waitForFunction(() => runtimeConfig.scrollDelayMs === 1800);
@@ -236,6 +238,44 @@ export async function checkDesign({ context, extensionId, popup, dash, root, sho
   await dash.page.waitForFunction(() => document.getElementById('scanErrorText').textContent.includes('LinkedIn may have changed its layout'));
   assert.equal(await dash.page.isEnabled('#scanLinkedInBtn'), true);
   pass('Workbench scan, tab-reload error, Retry, and zero-result guidance work');
+
+  // LinkedIn keeps earlier routes mounted but hidden; only rendered saved-post cards count.
+  const card = (name, id, text) => '<div><div><a href="https://www.linkedin.com/in/' + id + '/"><img alt="' + name + '"></a>' +
+    '<a href="https://www.linkedin.com/in/' + id + '/"><span>' + name + '</span></a><span> • 3rd+</span><p>Engineer at Example</p><span>2w • </span>' +
+    '<button aria-label="Click to take more actions on ' + name + '’s post">…</button></div>' +
+    '<p>' + text + '</p><a href="https://www.linkedin.com/feed/update/urn:li:activity:' + id.replace(/\D/g, '') + '/">Image preview</a></div>';
+  fullPage = '<!doctype html><html><head><meta charset="utf-8"></head><body>' +
+    '<main hidden>' + card('Hidden Feed Person', 'hidden-7000000000000000001', 'A feed post from a route the user left.') + '</main>' +
+    '<main><h1>Saved Posts</h1><ul><li>' + card('Saved Author One', 'one-7100000000000000001', 'First saved post body with enough words to count as content.') +
+    '</li><li>' + card('Saved Author Two', 'two-7100000000000000002', 'Second saved post body with enough words to count as content.') + '</li></ul></main></body></html>';
+  await saved.reload();
+  await scanPopup.click('#scanBtn');
+  await scanPopup.waitForFunction(() => ['Complete', 'Up to date'].includes(document.getElementById('pageState').textContent));
+  const scanned = await scanPopup.evaluate(() => extractedPosts.map(p => [p.authorName, p.postUrl, p.savedAtLabel, p.authorHeadline]));
+  assert.deepEqual(scanned.map(p => p[0]).sort(), ['Saved Author One', 'Saved Author Two']);
+  assert.ok(scanned.every(p => /urn:li:activity:71000000000000000\d\d/.test(p[1])), JSON.stringify(scanned));
+  assert.ok(scanned.every(p => p[2] === '2w' && p[3] === 'Engineer at Example'), JSON.stringify(scanned));
+  pass('scan reads only rendered saved-post cards, skips hidden routes, and keeps age over connection degree');
+  for (let i = 0; i < 3; i += 1) {
+    await saved.reload();
+    await scanPopup.click('#scanBtn');
+    await scanPopup.waitForFunction(() => !document.getElementById('scanBtn').disabled && ['Complete', 'Up to date'].includes(document.getElementById('pageState').textContent));
+  }
+  await scanPopup.waitForTimeout(500);
+  const vault = await read('linkvault_workbench_posts');
+  const countOf = name => vault.filter(p => p.authorName === name).length;
+  assert.deepEqual([countOf('Saved Author One'), countOf('Saved Author Two'), countOf('Hidden Feed Person')], [1, 1, 0]);
+  assert.equal(await scanPopup.locator('#knownHistoryLabel').textContent(), vault.length + ' posts in vault');
+  pass('four scans of the same saved posts keep one vault copy each; label counts vault posts');
+  fullPage = fullPage.replace('<ul>', '<ul><li>' + card('Saved Author Three', 'three-7100000000000000003', 'A newly saved post that should be the only one parsed.') + '</li>');
+  await saved.reload();
+  await scanPopup.click('#scanBtn');
+  await scanPopup.waitForFunction(() => !document.getElementById('scanBtn').disabled && document.getElementById('pageState').textContent === 'Complete');
+  assert.deepEqual(await scanPopup.evaluate(() => extractedPosts.map(p => p.authorName)), ['Saved Author Three']);
+  await scanPopup.waitForFunction(() => document.getElementById('knownHistoryLabel').textContent.includes('in vault'));
+  const vault2 = await read('linkvault_workbench_posts');
+  assert.deepEqual(['Saved Author One', 'Saved Author Two', 'Saved Author Three'].map(n => vault2.filter(p => p.authorName === n).length), [1, 1, 1]);
+  pass('a newly saved post is the only one parsed; known posts are skipped by activity ID');  fullPage = '';
   assert.deepEqual(errors, [], 'scan popup console and page errors');
   await scanPopup.close();
   await saved.close();
