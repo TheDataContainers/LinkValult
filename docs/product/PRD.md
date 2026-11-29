@@ -114,7 +114,7 @@ These follow from the accepted decision records and will not be added without su
 
 ## 9. Open questions
 
-1. How should [`PRIVACY.md`](../../PRIVACY.md) and the store guide describe host access, given that Chrome widens the declared path to the whole origin? ([ADR 0002](../decisions/0002-least-privilege-permissions.md))
+1. Resolved: [`PRIVACY.md`](../../PRIVACY.md) and the store guide state that Chrome widens the declared path to the whole origin, and describe where LinkVault's code actually runs ([ADR 0002](../decisions/0002-least-privilege-permissions.md)).
 2. Resolved: the launch build ships as 2.2.0. The `v2.1.0` tag is kept but never published as a release (see [`CHANGELOG.md`](../../CHANGELOG.md)).
 3. Should automated tests open every export format, not only CSV and the Obsidian helpers?
 4. How fast is the Vault with 5,000 posts on a typical laptop? No measurement exists.

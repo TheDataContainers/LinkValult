@@ -20,7 +20,7 @@ A new user can Scan → open Vault → export CSV in under two minutes. Store li
 
 ## Constraints
 
-- Permissions: `scripting`, `storage`, `downloads`; host `linkedin.com/my-items/*` only.
+- Permissions: `scripting`, `storage`, `downloads`; host permission declared as `linkedin.com/my-items/*` only (Chrome treats it as all of `www.linkedin.com`).
 - Bundled fonts and scripts only; CSP `connect-src 'self'`.
 - Extension UI is generated from `src/extension/generator.ts` + `theme.ts`.
 - Invented/synthetic data only in fixtures and store screenshots.
@@ -41,11 +41,10 @@ web (Chrome extension pages: popup + full-tab dashboard)
 
 None material for the current visual redo; IA Scan-first popup and single Export menu are accepted.
 
-Launch decisions still open (Owner):
+Resolved launch decisions:
 
-- Host-access wording: Chrome widens the declared `my-items/*` host permission to all of `www.linkedin.com`, so public docs should not say access is limited to that path. See [ADR 0002](docs/decisions/0002-least-privilege-permissions.md).
-
-Resolved: the first public release is 2.2.0. The `v2.1.0` tag stays in place but is never published as a release.
+- Launch version: the first public release is 2.2.0. The `v2.1.0` tag stays in place but is never published as a release.
+- Host-access wording: Chrome widens the declared `my-items/*` host permission to all of `www.linkedin.com`. `PRIVACY.md` and the store guide say so and describe where LinkVault's code actually runs. See [ADR 0002](docs/decisions/0002-least-privilege-permissions.md).
 
 ## Further reading
 
