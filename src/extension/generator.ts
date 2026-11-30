@@ -2548,7 +2548,7 @@ if (openPrivacyBtn) {
 async function startPopupScan() {
   try {
     var tabs = await chrome.tabs.query({ url: 'https://www.linkedin.com/my-items/saved-posts*' });
-    var target = tabs.find(function (tab) { return tab.id === activeTabId; }) || tabs[0];
+    var target = tabs.find(function (tab) { return tab.id === activeTabId; }) || tabs.find(function (tab) { return !tab.discarded; }) || tabs[0];
     if (!target || !target.id) throw new Error('Open LinkedIn Saved Posts before retrying the scan.');
     activeTabId = target.id;
     els.scannerPanel.classList.remove('hidden');
@@ -2683,16 +2683,13 @@ export function generateDashboardHtml(): string {
             </div>
           </div>
           <div id="vaultScanActions" class="topbar-actions btn-group">
-            <button id="scanLinkedInBtn" type="button" class="btn btn-primary">Scan LinkedIn</button>
-            <a href="https://www.linkedin.com/my-items/saved-posts/" target="_blank" rel="noreferrer" class="btn btn-secondary">Saved Posts</a>
+            <a id="scanSavedPostsLink" href="https://www.linkedin.com/my-items/saved-posts/" target="_blank" rel="noreferrer" class="btn btn-primary" title="Opens LinkedIn Saved Posts. Click the LinkVault icon there, then Scan.">Scan LinkedIn Saved Posts</a>
           </div>
         </header>
 
         <main class="content">
           <!-- TAB 1: SAVED VAULT -->
           <section id="tab-workbench" class="tab-panel">
-            <p id="dashboardScanStatus" role="status" aria-live="polite"></p>
-            ${scanErrorHtml()}
             <div id="writeErrorBanner" class="write-error-banner hidden" role="alert">
               <strong>Some posts weren't saved.</strong>
               <span id="writeErrorText">Chrome refused the last local save. Export what you have now, then try scanning again.</span>
@@ -4071,7 +4068,6 @@ var els = {
   sidebarKnownLine: document.getElementById('sidebarKnownLine'),
   topbarTitle: document.getElementById('topbarTitle'),
   topbarSubtitle: document.getElementById('topbarSubtitle'),
-  scanLinkedInBtn: document.getElementById('scanLinkedInBtn'),
   vaultSummaryLine: document.getElementById('vaultSummaryLine'),
   searchInput: document.getElementById('searchInput'),
   filterGroup: document.getElementById('filterGroup'),
@@ -4851,57 +4847,6 @@ els.importFileInput.addEventListener('change', async function (e) {
   }
   e.target.value = '';
 });
-
-var dashboardScan = createScanSession({
-  busy: function () {
-    document.getElementById('scanErrorPanel').classList.add('hidden');
-    els.scanLinkedInBtn.disabled = true;
-    els.scanLinkedInBtn.textContent = 'Scanning...';
-    document.getElementById('dashboardScanStatus').textContent = 'Scanning LinkedIn Saved Posts...';
-  },
-  error: function (message) {
-    els.scanLinkedInBtn.disabled = false;
-    els.scanLinkedInBtn.textContent = 'Scan LinkedIn Tab';
-    document.getElementById('dashboardScanStatus').textContent = 'Scan interrupted';
-    document.getElementById('scanErrorText').textContent = message;
-    document.getElementById('scanErrorPanel').classList.remove('hidden');
-  },
-  progress: function (message) {
-    document.getElementById('dashboardScanStatus').textContent = 'Scanning: ' + (message.count || 0) + ' posts found';
-  },
-  results: function (_res) {},
-  complete: function (message) {
-    els.scanLinkedInBtn.disabled = false;
-    els.scanLinkedInBtn.textContent = 'Scan LinkedIn Tab';
-    if (message.stoppedEarlyOnKnownPost) document.getElementById('dashboardScanStatus').textContent = 'Up to date';
-    else if (message.stoppedByUser) document.getElementById('dashboardScanStatus').textContent = 'Stopped';
-    else if (!message.count && message.skippedDuplicates) document.getElementById('dashboardScanStatus').textContent = 'Up to date';
-    else if (!message.count) dashboardScan.fail(new Error('LinkedIn may have changed its layout. Check that you have saved posts, then retry or report a layout change.'));
-    else document.getElementById('dashboardScanStatus').textContent = message.count + ' posts scanned';
-  }
-});
-async function startDashboardScan() {
-  setActiveTab('workbench');
-  try {
-    var tabs = await chrome.tabs.query({ url: 'https://www.linkedin.com/my-items/saved-posts*' });
-    var targetTab = tabs && tabs[0];
-    if (!targetTab || !targetTab.id) {
-      dashboardScan.fail(new Error('Open LinkedIn Saved Posts before retrying the scan.'));
-      return;
-    }
-    await dashboardScan.start(targetTab.id, {
-      scrollDelayMs: runtimeConfig.scrollDelayMs,
-      maxPosts: runtimeConfig.maxPosts,
-      autoExpandSeeMore: runtimeConfig.autoExpandSeeMore,
-      deduplicateByUrl: runtimeConfig.deduplicateByUrl,
-      incrementalSync: runtimeConfig.incrementalSync,
-      earlyExitThreshold: runtimeConfig.earlyExitThreshold,
-      knownIds: await getVaultKnownIds()
-    });
-  } catch (error) { dashboardScan.fail(error); }
-}
-els.scanLinkedInBtn.addEventListener('click', startDashboardScan);
-document.getElementById('retryScanBtn').addEventListener('click', startDashboardScan);
 
 els.formatSegmented.addEventListener('click', function (e) {
   var btn = e.target.closest('.seg-btn');

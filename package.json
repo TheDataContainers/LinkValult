@@ -1,7 +1,7 @@
 {
   "name": "linkvault",
   "private": false,
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Local-first Manifest V3 Chrome Extension and export workbench for extracting saved LinkedIn posts.",
   "license": "MIT",
   "engines": {
@@ -24,7 +24,8 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js extension-dist cws-assets smoke-output",
     "lint": "tsc --noEmit",
-    "check": "tsc --noEmit && node scripts/smoke-test.mjs"
+    "test:tooling": "node --test scripts/agent-guard.test.mjs scripts/agent-config.test.mjs scripts/release-assets.test.mjs",
+    "check": "tsc --noEmit && npm run test:tooling && node scripts/smoke-test.mjs"
   },
   "dependencies": {
     "@fontsource/bricolage-grotesque": "^5.3.0",

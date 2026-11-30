@@ -19,7 +19,7 @@ Ready-to-use listing copy, privacy answers, and permission justifications for su
 - **`scripting`**: injects the bundled reading script into an already-open Saved Posts tab when the user clicks Scan and the content script is not yet attached.
 - **`storage`**: keeps saved posts, the user's notes and reading status, and export settings in `chrome.storage.local` on the device so scans persist if the popup closes. Users can inspect or wipe it in **Privacy & Data Safety**.
 - **`downloads`**: saves exports the user requests (`.csv`, `.json`, `.md`, `.zip`) via `chrome.downloads.download`.
-- **Host permission `https://www.linkedin.com/my-items/*`**: limited to LinkedIn's saved-items pages so the script can read visible saved-post cards in the user's own tab. No other site or LinkedIn section is requested.
+- **Host permission `https://www.linkedin.com/my-items/*`**: the narrowest pattern that covers LinkedIn's saved-items pages, so the script can read visible saved-post cards in the user's own tab. Chrome applies host permissions to the whole origin, so the install warning names `www.linkedin.com`. The content script's `matches` and LinkVault's injection code stay on `/my-items/` pages, and no other site is requested.
 
 `npm run check` fails if the manifest asks for anything beyond these.
 

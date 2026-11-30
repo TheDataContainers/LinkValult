@@ -47,7 +47,7 @@ Opening a LinkedIn page or an external link uses your browser's normal network c
 - **`storage`:** keeps your posts, notes, settings, and sync checkpoints in `chrome.storage.local` on your device.
 - **`scripting`:** loads the reading script into your Saved Posts tab if it is not already running when you click **Scan**.
 - **`downloads`:** saves the export files you request to your Downloads folder.
-- **Host access to `https://www.linkedin.com/my-items/*` only:** lets the reading script run on LinkedIn's saved-items pages and nowhere else.
+- **Host access to `https://www.linkedin.com/my-items/*`:** lets the reading script run on your Saved Posts page. Chrome applies host access to the whole site, so the install prompt describes it as access to your data on `www.linkedin.com`. LinkVault's code runs only on LinkedIn's saved-items pages (`/my-items/`), and requests no other site.
 
 LinkVault only reads a page when you click **Scan**. It scrolls the Saved Posts page and expands "see more" text to load your saved posts, at a deliberate pace. It never scans in the background or on page load.
 

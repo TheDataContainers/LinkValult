@@ -54,7 +54,7 @@ Order of operations for launching LinkVault as a free, open-source Chrome extens
 
 ### LinkedIn / X post outline
 1. **Hook**: saved posts are write-only unless you own a local copy.
-2. **Trust**: access limited to `linkedin.com/my-items/*`, no external calls, inspectable local storage.
+2. **Trust**: reads only your Saved Posts page, only when you click Scan; no external calls; inspectable local storage.
 3. **Payoff**: a short recording of Saved Posts → Scan → Obsidian or Notion.
 4. **Call to action**: store listing and GitHub repository.
 

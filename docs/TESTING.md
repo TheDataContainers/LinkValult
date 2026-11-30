@@ -12,7 +12,7 @@ On Linux, use `npx playwright install --with-deps chromium` to install browser s
 
 The check type-checks the repo, builds the extension and store ZIP, syntax-checks every generated script, and checks manifest permissions, version, CSP, and bundled licenses. It confirms the upload ZIP is byte-for-byte the fresh build, verifies its SHA-256 file, and checks every store image's size and color format. Chromium loads the unpacked extension, checks console/page errors, saves 5,000 unique synthetic posts, and tests hostile text rendering.
 
-The design tests import a post through the UI, exercise empty and filtered states, verify Reset/Clear/Wipe confirmation and expiry, measure theme-token contrast, and use keyboard focus. They route a local LinkedIn-shaped page to the existing DOM fixtures and use the real content script to test scan success, injection failure, Retry, Stop, zero results, incremental early exit, and a tab reload mid-scan.
+The design tests import a post through the UI, exercise empty and filtered states, verify Reset/Clear/Wipe confirmation and expiry, measure theme-token contrast, and use keyboard focus. They route a local LinkedIn-shaped page to the existing DOM fixtures and use the real content script to test scan success, injection failure, Retry, Stop, zero results, incremental early exit, a tab reload mid-scan, and a Saved Posts tab that Chrome discarded to save memory.
 
 The fixture scan does **not** prove the current logged-in LinkedIn layout still matches our selectors.
 

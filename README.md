@@ -77,6 +77,8 @@ Open `http://localhost:3000` to view the public product & privacy landing page, 
 - **GitHub & Product Hunt Launch Playbook**: [`docs/LAUNCH_PLAYBOOK.md`](./docs/LAUNCH_PLAYBOOK.md)
 - **Testing**: [`docs/TESTING.md`](./docs/TESTING.md)
 - **Release Checklist**: [`docs/RELEASE_CHECKLIST.md`](./docs/RELEASE_CHECKLIST.md)
+- **Product Docs**: [requirements](./docs/product/PRD.md), [roadmap](./docs/product/ROADMAP.md), [metrics](./docs/product/METRICS.md), and [risks](./docs/product/RISKS.md), indexed in [`docs/product/`](./docs/product/README.md)
+- **Architecture Decision Records**: [`docs/decisions/`](./docs/decisions/README.md)
 - **Contributing**: [`CONTRIBUTING.md`](./CONTRIBUTING.md), with architecture notes in [`AGENTS.md`](./AGENTS.md)
 - **Security Reports**: [`SECURITY.md`](./SECURITY.md)
 - **Code of Conduct**: [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md)

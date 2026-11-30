@@ -29,6 +29,7 @@ function createScanSession(ui) {
   var busy = false;
   var completing = false;
   var checking = false;
+  var waking = false;
   var timer = null;
   function bounded(promise) {
     var timeout;
@@ -38,6 +39,36 @@ function createScanSession(ui) {
         timeout = setTimeout(function () { reject(new Error('LinkedIn did not respond. Reload Saved Posts and retry.')); }, 5000);
       })
     ]).finally(function () { clearTimeout(timeout); });
+  }
+  // Memory Saver keeps a discarded tab's URL, so tabs.query still finds it,
+  // but Chrome rejects injection with a misleading host-permission error.
+  async function wakeIfDiscarded(id) {
+    var tab = await chrome.tabs.get(id);
+    if (!tab.discarded && tab.status !== 'unloaded') return;
+    waking = true;
+    try {
+      await new Promise(function (resolve, reject) {
+        var timeout = setTimeout(function () { done(new Error('LinkedIn took too long to reload. Reload Saved Posts and retry.')); }, 20000);
+        function onUpdated(tid, change) { if (tid === id && change.status === 'complete') done(); }
+        function done(error) {
+          clearTimeout(timeout);
+          chrome.tabs.onUpdated.removeListener(onUpdated);
+          if (error) reject(error); else resolve();
+        }
+        chrome.tabs.onUpdated.addListener(onUpdated);
+        chrome.tabs.reload(id).catch(done);
+      });
+    } finally { waking = false; }
+  }
+  async function inject(id) {
+    try {
+      await bounded(chrome.scripting.executeScript({ target: { tabId: id }, files: ['content.js'] }));
+    } catch (error) {
+      if (/Cannot access contents/i.test(String(error && error.message))) {
+        throw new Error('Chrome blocked access to the LinkedIn tab. Reload Saved Posts, check that LinkVault can read linkedin.com, and retry.');
+      }
+      throw error;
+    }
   }
   function reset() {
     busy = false;
@@ -84,7 +115,7 @@ function createScanSession(ui) {
     }, 1500);
   }
   chrome.tabs.onUpdated.addListener(function (id, change) {
-    if (busy && id === tabId && (change.status === 'loading' || change.url)) {
+    if (busy && !waking && id === tabId && (change.status === 'loading' || change.url)) {
       fail(new Error('The LinkedIn tab changed during the scan. Reload Saved Posts and retry.'));
     }
   });
@@ -106,10 +137,12 @@ function createScanSession(ui) {
       busy = true;
       ui.busy();
       try {
+        await wakeIfDiscarded(tabId);
+        if (ticket !== generation) return;
         try {
           await bounded(chrome.tabs.sendMessage(tabId, { type: 'PING' }));
         } catch (_error) {
-          await bounded(chrome.scripting.executeScript({ target: { tabId: tabId }, files: ['content.js'] }));
+          await inject(tabId);
         }
         if (ticket !== generation) return;
         var reply = await bounded(chrome.tabs.sendMessage(tabId, { type: 'START_SCAN', options: options }));
