@@ -5,13 +5,13 @@ description: Use when a LinkVault scan fails or misbehaves, for example a "Scan 
 
 # Scan debugging
 
-Scans cross three runtimes: the popup or Workbench page, the generated content script in the LinkedIn tab, and Chrome's tab lifecycle. Most failures come from the tab, not the parser.
+Scans cross three runtimes: the popup, the generated content script in the LinkedIn tab, and Chrome's tab lifecycle. Most failures come from the tab, not the parser.
 
 ## 1. Map the message to code
 
 - Messages written by LinkVault ("LinkedIn did not respond", "The LinkedIn tab changed during the scan", "Chrome blocked access to the LinkedIn tab") come from `createScanSession` in `src/extension/uiRuntime.ts`.
 - "LinkedIn may have changed its layout" means the scan finished with zero posts. Use the `parser-change` skill.
-- Raw Chrome errors come from `chrome.scripting.executeScript` or `chrome.tabs.sendMessage`. The tab lookup is in `startPopupScan` and `startDashboardScan` in `src/extension/generator.ts`.
+- Raw Chrome errors come from `chrome.scripting.executeScript` or `chrome.tabs.sendMessage`. The tab lookup is in `startPopupScan` in `src/extension/generator.ts`.
 
 ## 2. Reproduce the tab state
 
@@ -34,7 +34,7 @@ Known behavior, verified in Chromium 159:
 
 ## 3. Lock it in
 
-Add a check to `scripts/design-smoke.mjs` that recreates the state and asserts the user-visible result, such as the status text, the error panel, and vault contents. The test "Workbench scan reloads a discarded Saved Posts tab" shows the pattern. Confirm the new check fails without the fix, then run `npm run check`.
+Add a check to `scripts/design-smoke.mjs` that recreates the state and asserts the user-visible result, such as the status text, the error panel, and vault contents. The test "scan reloads a discarded Saved Posts tab" shows the pattern. Confirm the new check fails without the fix, then run `npm run check`.
 
 ## 4. Real-page confirmation
 

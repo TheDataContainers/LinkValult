@@ -227,26 +227,20 @@ export async function checkDesign({ context, extensionId, popup, dash, root, sho
   await scanPopup.waitForFunction(() => document.getElementById('pageState').textContent === 'Stopped', null, { timeout: 6000 });
   pass('reloading the LinkedIn tab interrupts cleanly; Retry and Stop both work');
 
-  await dash.page.click('#scanLinkedInBtn');
-  // The fixture post is already in the vault, so a rescan skips it.
-  await dash.page.waitForFunction(() => document.getElementById('dashboardScanStatus').textContent === 'Up to date');
-  // Slow the real scan long enough to reload mid-scan.
-  await store({ linkvault_settings: { scrollDelayMs: 1800, autoExpandSeeMore: false, incrementalSync: false } });
-  await dash.page.waitForFunction(() => runtimeConfig.scrollDelayMs === 1800);
-  await dash.page.click('#scanLinkedInBtn');
-  await dash.page.waitForFunction(() => document.getElementById('scanLinkedInBtn').disabled);
-  await saved.reload();
-  await dash.page.waitForSelector('#scanErrorPanel', { state: 'visible' });
-  assert.equal(await dash.page.isEnabled('#scanLinkedInBtn'), true);
-  await screenshot(dash.page, 'dashboard-error');
-  await store({ linkvault_settings: { scrollDelayMs: 50, autoExpandSeeMore: false, incrementalSync: false } });
-  await dash.page.waitForFunction(() => runtimeConfig.scrollDelayMs === 50);
+  // Scans run from the popup; the Vault only links to the page to scan.
+  await dash.page.waitForSelector('#scanSavedPostsLink', { state: 'visible' });
+  const vaultLink = dash.page.locator('#scanSavedPostsLink');
+  assert.equal(await vaultLink.textContent(), 'Scan LinkedIn Saved Posts');
+  assert.equal(await vaultLink.getAttribute('href'), 'https://www.linkedin.com/my-items/saved-posts/');
+  assert.equal(await vaultLink.getAttribute('target'), '_blank');
+  assert.equal(await dash.page.locator('#scanLinkedInBtn, #scanErrorPanel, #dashboardScanStatus').count(), 0);
+  const [opened] = await Promise.all([context.waitForEvent('page'), vaultLink.click()]);
+  await opened.waitForLoadState();
+  assert.equal(opened.url(), 'https://www.linkedin.com/my-items/saved-posts/');
+  await opened.close();
   html = '';
   await saved.reload();
-  await dash.page.click('#retryScanBtn');
-  await dash.page.waitForFunction(() => document.getElementById('scanErrorText').textContent.includes('LinkedIn may have changed its layout'));
-  assert.equal(await dash.page.isEnabled('#scanLinkedInBtn'), true);
-  pass('Workbench scan, tab-reload error, Retry, and zero-result guidance work');
+  pass('Vault "Scan LinkedIn Saved Posts" opens the Saved Posts page; the Vault has no scan controls');
 
   // LinkedIn keeps earlier routes mounted but hidden; only rendered saved-post cards count.
   const card = (name, id, text) => '<div><div><a href="https://www.linkedin.com/in/' + id + '/"><img alt="' + name + '"></a>' +
@@ -457,27 +451,26 @@ export async function checkDesign({ context, extensionId, popup, dash, root, sho
   assert.equal(csvGuard[3], 'plain');
   pass('generated CSV exports guard formula cells behind leading control characters');
 
-  // Regression: Memory Saver can discard the background Saved Posts tab before a Workbench scan.
+  // Regression: Memory Saver can discard the Saved Posts tab before a scan starts.
   await saved.close();
   fullPage = '<!doctype html><html><head><meta charset="utf-8"></head><body><main><h1>Saved Posts</h1><ul>' +
     '<li>' + card('Sleeping Tab Author', 'a7950000000000000001', 'A saved post in a tab that Chrome discarded to save memory.') + '</li></ul></main></body></html>';
-  // One unrelated post keeps the Workbench scan action visible.
   await store({ linkvault_workbench_posts: [sample], linkvault_known_ids: [], linkvault_settings: { scrollDelayMs: 50, autoExpandSeeMore: false, incrementalSync: false, maxPosts: 0 } });
   await dash.page.waitForFunction(() => runtimeConfig.scrollDelayMs === 50 && allPosts.length === 1);
   const sleepy = await context.newPage();
   await sleepy.goto('https://www.linkedin.com/my-items/saved-posts/');
-  await dash.page.bringToFront();
-  const discarded = await dash.page.evaluate(async () => {
+  await scanPopup.bringToFront();
+  const discarded = await scanPopup.evaluate(async () => {
     const [tab] = await chrome.tabs.query({ url: 'https://www.linkedin.com/my-items/saved-posts*' });
     return (await chrome.tabs.discard(tab.id)).discarded;
   });
   assert.equal(discarded, true, 'fixture tab is discarded before the scan');
-  await dash.page.click('#scanLinkedInBtn');
-  await dash.page.waitForFunction(() => document.getElementById('dashboardScanStatus').textContent === '1 posts scanned', null, { timeout: 20000 });
-  assert.equal(await dash.page.isVisible('#scanErrorPanel'), false);
+  await scanPopup.evaluate(() => startPopupScan());
+  await scanPopup.waitForFunction(() => document.getElementById('pageState').textContent === 'Complete', null, { timeout: 20000 });
+  assert.equal(await scanPopup.isVisible('#scanErrorPanel'), false);
   await dash.page.waitForFunction(() => allPosts.length === 2);
   assert.deepEqual((await read('linkvault_workbench_posts')).map(p => p.authorName).sort(), ['Sleeping Tab Author', 'Test Author']);
-  pass('Workbench scan reloads a discarded Saved Posts tab and scans it instead of failing on host access');
+  pass('scan reloads a discarded Saved Posts tab and scans it instead of failing on host access');
 
   fullPage = '';
   assert.deepEqual(errors, [], 'scan popup console and page errors');

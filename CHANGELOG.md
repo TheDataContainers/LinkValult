@@ -13,6 +13,7 @@ First public release. The `v2.1.0` tag was never published as a release; its cha
 
 ### Changed
 - Extension popup is Scan-first: advanced export controls moved to the Vault.
+- Scanning happens only in the popup on the Saved Posts page. The Vault's **Scan LinkedIn** button, which could appear to do nothing, is replaced by **Scan LinkedIn Saved Posts**, which opens that page.
 - Vault uses a single Export menu, plain summary line instead of KPI tiles, and simpler nav (Vault / Settings / Privacy / Guide). Database schema lives under Settings → Advanced.
 - Fresh visual system: light and dark themes (Auto / Light / Dark), ink-primary “ledger” chrome for Chrome Web Store–ready screenshots.
 

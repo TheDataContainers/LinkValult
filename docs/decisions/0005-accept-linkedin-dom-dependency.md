@@ -21,7 +21,7 @@ LinkedIn's User Agreement restricts automated access to its services. LinkVault'
 
 LinkVault will read the Saved Posts page, and will keep that reading as narrow and transparent as possible.
 
-- **User-triggered only.** A scan starts only when the user clicks Scan in the popup or the Vault. There is no scanning on page load, from alarms, or in the background.
+- **User-triggered only.** A scan starts only when the user clicks Scan in the popup on the Saved Posts page. There is no scanning on page load, from alarms, or in the background.
 - **The user's own page only.** Scans run on `https://www.linkedin.com/my-items/saved-posts/` in a tab the user opened. No other LinkedIn section or site is read.
 - **Conservative pacing.** The default scroll delay is 1,800 ms (`DEFAULT_EXTENSION_CONFIG` in [`src/extension/types.ts`](../../src/extension/types.ts)). Known posts are skipped by LinkedIn activity ID, so repeat scans parse only new posts.
 - **Visible failure.** A zero-result scan shows "LinkedIn may have changed its layout" and links to the [DOM Selector Broken](../../.github/ISSUE_TEMPLATE/dom-selector-broken.md) issue template.
