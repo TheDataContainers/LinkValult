@@ -767,8 +767,37 @@ function exportObsidianZipInBackground(posts, cfg) {
   return true;
 }
 
-chrome.runtime.onMessage.addListener(function (message, _sender, sendResponse) {
+chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
   if (!message || !message.type) return false;
+
+  // Sender validation: only accept messages from this extension
+  if (sender.id !== chrome.runtime.id) {
+    sendResponse({ ok: false, error: 'Invalid sender' });
+    return false;
+  }
+
+  var isExtensionPage = sender.url && sender.url.startsWith(chrome.runtime.getURL(''));
+  var isContentScript = !!sender.tab && !isExtensionPage;
+  var isDestructiveOrExport = (
+    message.type === 'WIPE_LOCAL_DATA' ||
+    message.type === 'REPLACE_WORKBENCH_POSTS' ||
+    message.type === 'UPDATE_POST_META' ||
+    message.type === 'EXPORT_OBSIDIAN_ZIP'
+  );
+  var isContentScriptAllowed = (
+    message.type === 'UPSERT_WORKBENCH_POSTS' ||
+    message.type === 'UPDATE_BADGE'
+  );
+
+  if (isDestructiveOrExport && !isExtensionPage) {
+    sendResponse({ ok: false, error: 'Destructive/export messages only allowed from extension pages' });
+    return false;
+  }
+
+  if (isContentScript && !isContentScriptAllowed) {
+    sendResponse({ ok: false, error: 'Content scripts may only send UPSERT_WORKBENCH_POSTS or UPDATE_BADGE' });
+    return false;
+  }
 
   if (message.type === 'UPDATE_BADGE') {
     var count = Number(message.count || 0);
@@ -1732,7 +1761,20 @@ ${sharedExtensionUtilsJs()}
     }
   }
 
-  chrome.runtime.onMessage.addListener(function (message, _sender, sendResponse) {
+  chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
+    // Sender validation: only accept messages from this extension
+    if (sender.id !== chrome.runtime.id) {
+      sendResponse({ ok: false, error: 'Invalid sender' });
+      return false;
+    }
+
+    // Content script listener only accepts messages from extension pages (popup/dashboard)
+    var isExtensionPage = sender.url && sender.url.startsWith(chrome.runtime.getURL(''));
+    if (!isExtensionPage) {
+      sendResponse({ ok: false, error: 'Content script listener only accepts messages from extension pages' });
+      return false;
+    }
+
     if (message.type === 'PING') {
       sendResponse({
         ok: true,

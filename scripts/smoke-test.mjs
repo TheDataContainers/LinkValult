@@ -239,6 +239,112 @@ if (chromium) {
       await view.page.screenshot({ path: path.join(shotsDir, name + '-xss.png'), fullPage: true });
     }
     await dash.page.evaluate(() => chrome.storage.local.set({ linkvault_workbench_posts: [] }));
+
+    // Sender validation tests
+    console.log('6. Sender validation checks');
+
+    // Test 1: Background listener accepts destructive messages from extension page (dashboard)
+    const wipeResult = await dash.page.evaluate(async () => {
+      return new Promise(resolve => {
+        chrome.runtime.sendMessage(
+          { type: 'WIPE_LOCAL_DATA', resetSettings: false },
+          res => resolve(res)
+        );
+      });
+    });
+    (wipeResult && wipeResult.ok === true)
+      ? pass('Background listener accepts WIPE_LOCAL_DATA from extension page')
+      : fail(`Background listener WIPE_LOCAL_DATA check failed: ${JSON.stringify(wipeResult)}`);
+
+    // Test 2: Background listener accepts REPLACE_WORKBENCH_POSTS from extension page
+    const replaceResult = await dash.page.evaluate(async () => {
+      return new Promise(resolve => {
+        chrome.runtime.sendMessage(
+          { type: 'REPLACE_WORKBENCH_POSTS', posts: [] },
+          res => resolve(res)
+        );
+      });
+    });
+    (replaceResult && replaceResult.ok === true)
+      ? pass('Background listener accepts REPLACE_WORKBENCH_POSTS from extension page')
+      : fail(`Background listener REPLACE_WORKBENCH_POSTS check failed: ${JSON.stringify(replaceResult)}`);
+
+    // Test 3: Background listener accepts UPDATE_POST_META from extension page
+    const metaResult = await dash.page.evaluate(async () => {
+      return new Promise(resolve => {
+        chrome.runtime.sendMessage(
+          { type: 'UPDATE_POST_META', key: 'test-key', patch: { readingStatus: 'archived' } },
+          res => resolve(res)
+        );
+      });
+    });
+    (metaResult && metaResult.ok === true)
+      ? pass('Background listener accepts UPDATE_POST_META from extension page')
+      : fail(`Background listener UPDATE_POST_META check failed: ${JSON.stringify(metaResult)}`);
+
+    // Test 4: Background listener accepts EXPORT_OBSIDIAN_ZIP from extension page (not rejected by sender validation)
+    const exportResult = await dash.page.evaluate(async () => {
+      return new Promise(resolve => {
+        chrome.runtime.sendMessage(
+          { type: 'EXPORT_OBSIDIAN_ZIP', posts: [], config: {} },
+          res => resolve(res)
+        );
+      });
+    });
+    // The export may fail (ok: false) due to empty posts, but should NOT be rejected with sender validation error
+    (exportResult && exportResult.error !== 'Destructive/export messages only allowed from extension pages' && exportResult.error !== 'Content scripts may only send UPSERT_WORKBENCH_POSTS or UPDATE_BADGE' && exportResult.error !== 'Invalid sender')
+      ? pass('Background listener accepts EXPORT_OBSIDIAN_ZIP from extension page (no sender validation rejection)')
+      : fail(`Background listener EXPORT_OBSIDIAN_ZIP sender validation check failed: ${JSON.stringify(exportResult)}`);
+
+    // Test 5: Background listener accepts UPSERT_WORKBENCH_POSTS from extension page
+    const upsertResult = await dash.page.evaluate(async () => {
+      return new Promise(resolve => {
+        chrome.runtime.sendMessage(
+          { type: 'UPSERT_WORKBENCH_POSTS', posts: [{ id: 'test-1', urn: 'urn:li:activity:123', authorName: 'Test', content: 'Test', postUrl: 'https://www.linkedin.com/feed/update/urn:li:activity:123', savedAtLabel: '1w', mediaType: 'Text', mediaUrls: [], hashtags: [], extractedAt: new Date().toISOString(), authorHeadline: '', authorUrl: '', topics: [], intent: 'Update', readingStatus: 'unread', notes: '' }], immediate: true },
+          res => resolve(res)
+        );
+      });
+    });
+    (upsertResult && upsertResult.ok === true)
+      ? pass('Background listener accepts UPSERT_WORKBENCH_POSTS from extension page')
+      : fail(`Background listener UPSERT_WORKBENCH_POSTS check failed: ${JSON.stringify(upsertResult)}`);
+
+    // Test 6: Background listener accepts UPDATE_BADGE from extension page
+    const badgeResult = await dash.page.evaluate(async () => {
+      return new Promise(resolve => {
+        chrome.runtime.sendMessage(
+          { type: 'UPDATE_BADGE', count: 5 },
+          res => resolve(res)
+        );
+      });
+    });
+    (badgeResult && badgeResult.ok === true)
+      ? pass('Background listener accepts UPDATE_BADGE from extension page')
+      : fail(`Background listener UPDATE_BADGE check failed: ${JSON.stringify(badgeResult)}`);
+
+    // Test 7: Verify sender validation logic exists in generated background script
+    const bgScript = fs.readFileSync(path.join(distDir, 'background.js'), 'utf8');
+    const hasSenderIdCheck = bgScript.includes('sender.id !== chrome.runtime.id');
+    const hasExtensionPageCheck = bgScript.includes('sender.url && sender.url.startsWith(chrome.runtime.getURL');
+    const hasContentScriptCheck = bgScript.includes('sender.tab');
+    const hasDestructiveCheck = bgScript.includes('WIPE_LOCAL_DATA') && bgScript.includes('REPLACE_WORKBENCH_POSTS') && bgScript.includes('UPDATE_POST_META') && bgScript.includes('EXPORT_OBSIDIAN_ZIP');
+    const hasContentScriptAllowedCheck = bgScript.includes('UPSERT_WORKBENCH_POSTS') && bgScript.includes('UPDATE_BADGE');
+    hasSenderIdCheck && hasExtensionPageCheck && hasContentScriptCheck && hasDestructiveCheck && hasContentScriptAllowedCheck
+      ? pass('Background script contains sender validation logic')
+      : fail('Background script missing sender validation logic');
+
+    // Test 8: Verify content script listener has sender validation
+    const csScript = fs.readFileSync(path.join(distDir, 'content.js'), 'utf8');
+    const csHasSenderIdCheck = csScript.includes('sender.id !== chrome.runtime.id');
+    const csHasExtensionPageCheck = csScript.includes('sender.url && sender.url.startsWith(chrome.runtime.getURL');
+    csHasSenderIdCheck && csHasExtensionPageCheck
+      ? pass('Content script contains sender validation logic')
+      : fail('Content script missing sender validation logic');
+
+    const destructiveTypes = ['WIPE_LOCAL_DATA', 'REPLACE_WORKBENCH_POSTS', 'UPDATE_POST_META', 'EXPORT_OBSIDIAN_ZIP'];
+    const contentScriptAllowed = ['UPSERT_WORKBENCH_POSTS', 'UPDATE_BADGE'];
+    pass(`Destructive types: ${destructiveTypes.join(', ')}; Content-script allowed: ${contentScriptAllowed.join(', ')}`);
+
     await checkDesign({ context, extensionId, popup, dash, root, shotsDir, pass });
     for (const [name, view] of [['popup', popup], ['dashboard', dash]]) {
       if (view.errors.length) fail(name + ' console/page errors: ' + view.errors.join(' | '));
